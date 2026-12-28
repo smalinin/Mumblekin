@@ -1,11 +1,22 @@
 // SPDX-License-Identifier: MPL-2.0
 import { $, el, button } from "./ui.js";
 import { tr } from "../lib/ai/web-client.js";
+import { originsFor } from "../lib/browser/network.js";
+import { watchFields } from "../lib/browser/monitor.js";
+import { setupWatch, watchCard, watchDraft, watchState } from "./monitor.js";
 import { getChat } from "../lib/browser/store.js";
 import { taskKey } from "../lib/browser/schedule.js";
 
 function reason(code) {
   const messages = {
+    watchPermission: ["Grant access to this site and try again.", "Разрешите доступ к сайту и повторите проверку."],
+    watchURL: ["Enter a public HTTPS URL.", "Укажите публичный HTTPS-адрес."],
+    watchChallenge: ["Site verification required.", "Сайт требует подтверждения."],
+    watchEmpty: ["No readable text in the response.", "В ответе нет доступного текста."],
+    watchLarge: ["Page too large (2 MiB or 200,000 characters).", "Слишком большая страница (2 МиБ или 200 000 символов)."],
+    watchType: ["Expected a complete text or HTML response.", "Нужен полный текстовый или HTML-ответ."],
+    watchSelector: ["Invalid CSS selector.", "Некорректный CSS-селектор."],
+    watchMissing: ["Selector not found in the returned HTML.", "Селектор не найден в полученном HTML."],
     invalid: ["Enter a name and a prompt.", "Укажите название и текст."],
     missing: ["Task no longer exists.", "Задача больше не существует."],
     date: ["Choose a future start time.", "Выберите время в будущем."],
@@ -34,6 +45,7 @@ export function scheduler(cfg, draft, select) {
     if (error.textContent && dialog.open) error.scrollIntoView({ block: "nearest" });
   }).observe(error, { childList: true });
   const format = time => new Date(time).toLocaleString(cfg.lang, { dateStyle: "short", timeStyle: "short" });
+  const resetWatch = setupWatch(form, reason);
   let editing;
   async function send(action, id, fields) {
     error.textContent = "";
@@ -50,6 +62,13 @@ export function scheduler(cfg, draft, select) {
     const interval = fields.repeat.value === "interval";
     fields.minutes.disabled = !interval;
     fields.minutes.parentElement.hidden = !interval;
+    const watch = fields.kind.value === "watch";
+    $("watchFields").hidden = !watch;
+    fields.start.parentElement.querySelector("span").textContent = watch
+      ? tr("Next check · local time", "Следующая проверка · местное время")
+      : tr("Start · local time", "Начало · местное время");
+    fields.url.disabled = fields.selector.disabled = !watch;
+    fields.prompt.disabled = fields.prompt.parentElement.hidden = watch;
     const ai = fields.kind.value === "ai";
     $("taskModel").hidden = !ai;
     $("taskModel").textContent = cfg.provider === "browser" ? reason("webgpu") :
@@ -59,15 +78,22 @@ export function scheduler(cfg, draft, select) {
       );
     submit.disabled = ai && cfg.provider === "browser";
   }
-  fields.kind.onchange = fields.repeat.onchange = options;
+  fields.repeat.onchange = options;
+  fields.kind.onchange = () => {
+    if (fields.kind.value === "watch" && fields.repeat.value === "once") fields.repeat.value = "interval";
+    options();
+  };
   function edit(task) {
     editing = task?.id;
     error.textContent = "";
-    list.hidden = $("taskAdd").hidden = true;
+    resetWatch();
+    list.hidden = $("watchPage").hidden = $("taskAdd").hidden = true;
     form.hidden = false;
     fields.title.value = task?.title || "";
     fields.kind.value = task?.kind || (cfg.provider === "browser" ? "reminder" : "ai");
-    fields.prompt.value = task?.prompt ?? draft();
+    fields.url.value = task?.url || "";
+    fields.selector.value = task?.selector || "";
+    fields.prompt.value = task?.prompt ?? (task?.kind === "watch" ? "" : draft());
     fields.start.value = localTime(task?.next || Date.now() + 300000);
     fields.repeat.value = task?.repeat || "once";
     fields.minutes.value = task?.minutes || 60;
@@ -81,8 +107,8 @@ export function scheduler(cfg, draft, select) {
     const opened = new Set([...list.querySelectorAll("details[open]")].map(d => d.dataset.id));
     list.replaceChildren();
     if (!tasks.length) {
-      list.append(el("p", tr("Schedule a reminder or send a prompt with the chat panel closed.",
-        "Создайте напоминание или запланируйте запрос к AI. Панель чата можно закрыть.")));
+      list.append(el("p", tr("Track a page, set a reminder or schedule an AI request.",
+        "Следите за изменениями страницы, создайте напоминание или запланируйте запрос к AI.")));
       const add = el("button", tr("New task", "Новая задача"), "primary");
       add.onclick = () => edit();
       list.append(add);
@@ -95,12 +121,13 @@ export function scheduler(cfg, draft, select) {
         : !t.next ? tr("Finished", "Завершено") : tr("Paused", "На паузе");
       const repeat = t.repeat === "interval" ? t.minutes + tr(" min", " мин")
         : fields.repeat.querySelector('[value="' + t.repeat + '"]').textContent;
-      card.append(el("strong", t.title), el("small", [t.model || tr("Reminder", "Напоминание"), repeat, status].join(" · ")));
+      card.append(el("strong", t.title), el("small", [t.kind === "watch" ? tr("Page", "Страница") : t.model || tr("Reminder", "Напоминание"), repeat, status].join(" · ")));
+      if (t.kind === "watch") watchCard(card, t, format);
       if (last?.error) card.append(el("small", reason(last.error), "task-failed"));
       if (last?.reminder) card.append(el("p", last.reminder));
       if (t.running) actions.append(button("stop", tr("Stop", "Остановить"), () => send("stop", t.id)));
       else {
-        const run = el("button", tr("Run now", "Запустить"));
+        const run = el("button", t.kind === "watch" ? tr("Check now", "Проверить") : tr("Run now", "Запустить"));
         run.onclick = () => send("run", t.id);
         actions.append(run);
         if (t.next) {
@@ -125,7 +152,7 @@ export function scheduler(cfg, draft, select) {
         runs.append(el("summary", tr("Recent runs", "Последние запуски") + " · " + format(last.time)));
         for (const run of t.runs) {
           if (!run.chat) {
-            runs.append(el("small", format(run.time) + " · " + (run.error ? reason(run.error) : run.reminder)));
+            runs.append(el("small", format(run.time) + " · " + (run.error ? reason(run.error) : run.state ? watchState(run.state) : run.reminder)));
             continue;
           }
           const link = el("button", format(run.time) + tr(" · Open chat", " · Открыть чат"));
@@ -146,7 +173,8 @@ export function scheduler(cfg, draft, select) {
     render((await chrome.storage.local.get(taskKey))[taskKey] || []);
   }
   function showList() {
-    list.hidden = $("taskAdd").hidden = false;
+    resetWatch();
+    list.hidden = $("watchPage").hidden = $("taskAdd").hidden = false;
     form.hidden = true;
     error.textContent = "";
     refresh();
@@ -156,9 +184,16 @@ export function scheduler(cfg, draft, select) {
     if (submit.disabled) return;
     submit.disabled = true;
     try {
-      if (fields.notify.checked && !(await chrome.permissions.request({ permissions: ["notifications"] })))
-        throw Error("denied");
       const data = Object.fromEntries(new FormData(form));
+      const watch = data.kind === "watch";
+      if (watch && data.selector) {
+        try { document.createDocumentFragment().querySelector(data.selector.trim() || "*"); }
+        catch { throw Error("watchSelector"); }
+      }
+      const permissions = watch ? originsFor(watchFields(data).url) : {};
+      if (fields.notify.checked) permissions.permissions = ["notifications"];
+      if ((watch || fields.notify.checked) && !(await chrome.permissions.request(permissions)))
+        throw Error(watch ? "watchPermission" : "denied");
       const saved = await send("save", editing, {
         ...data, start: new Date(data.start).getTime(), minutes: Number(data.minutes), base: cfg.base, model: cfg.model,
       });
@@ -166,14 +201,22 @@ export function scheduler(cfg, draft, select) {
     } catch (e) { error.textContent = reason(e.message); }
     finally { options(); }
   };
-  function open(prompt) {
+  async function watch(url) {
+    try {
+      const task = await watchDraft(url);
+      if (dialog.open && !list.hidden) edit(task);
+    } catch (e) { error.textContent = reason(e.message); }
+  }
+  function open(prompt, monitor) {
     dialog.showModal();
     showList();
     send("seen");
-    if (prompt) edit({ prompt });
+    if (monitor) watch(prompt);
+    else if (prompt) edit({ prompt });
   }
   $("tasks").onclick = () => open();
   $("taskClose").onclick = () => dialog.close();
+  $("watchPage").onclick = () => watch();
   $("taskAdd").onclick = () => edit();
   $("taskCancel").onclick = showList;
   dialog.onclose = () => send("seen");

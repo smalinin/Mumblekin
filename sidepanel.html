@@ -122,6 +122,7 @@
     <dialog id="scheduler" aria-labelledby="scheduleTitle">
       <header>
         <strong id="scheduleTitle" data-i="Task scheduler|Планировщик задач"></strong>
+        <button id="watchPage" data-icon="eye" data-label="Monitor current page|Следить за текущей страницей"></button>
         <button id="taskAdd" data-icon="plus" data-label="New task|Новая задача"></button>
         <button id="taskClose" data-icon="x" data-label="Close|Закрыть"></button>
       </header>
@@ -131,9 +132,18 @@
         <label><span data-i="Action|Действие"></span>
           <select name="kind">
             <option value="ai" data-i="Ask AI|Запрос к AI"></option>
+            <option value="watch" data-i="Monitor page|Мониторинг страницы"></option>
             <option value="reminder" data-i="Reminder|Напоминание"></option>
           </select>
         </label>
+        <div id="watchFields" hidden>
+          <label>URL<input name="url" type="url" maxlength="2048" placeholder="https://example.com/news" required /></label>
+          <label><span data-i="CSS selector (optional)|CSS-селектор (необязательно)"></span>
+            <input name="selector" maxlength="512" placeholder="main .price" /></label>
+          <small data-i="Public HTTPS text only. No cookies, scripts or AI. Saving a new address or selector starts a fresh comparison history immediately.|Только публичные страницы HTTPS без cookies, скриптов и AI. При сохранении нового адреса или селектора сразу начнётся новая история сравнений."></small>
+          <button type="button" id="watchPreview" data-i="Preview text|Проверить текст"></button>
+          <div class="watch-text" id="watchOutput" hidden></div>
+        </div>
         <small id="taskModel"></small>
         <label><span data-i="Prompt or reminder|Запрос или напоминание"></span>
           <textarea name="prompt" rows="3" maxlength="16000" required></textarea>

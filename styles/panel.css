@@ -1315,3 +1315,22 @@ footer:has(#pastedText:not(:empty)) #input {
 #taskEditor label { margin: 7px 0; gap: 3px; }
 #taskError:empty { display: none; }
 #taskError:not(:empty) { padding: 6px; }
+
+.task-card > a { display: block; font-size: var(--small-size); margin-block: 4px; }
+.watch-history details { padding-inline-start: 10px; border-left: 2px solid var(--line); }
+.watch-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 28vh;
+  overflow: auto;
+  padding: 9px;
+  margin-top: 6px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: var(--small-size);
+}
+.watch-text b { display: block; color: var(--dim); margin-bottom: 4px; }
+.watch-text del { background: #e5505633; }
+.watch-text ins { background: #22b97933; }
+.watch-changed { color: var(--accent); font-weight: 600; }

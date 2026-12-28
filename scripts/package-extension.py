@@ -59,6 +59,7 @@ def assets():
 def firefox_manifest(m):
     del m["minimum_chrome_version"], m["key"]
     m["permissions"].remove("sidePanel")
+    m["permissions"].remove("offscreen")
     m["sidebar_action"] = {
         "default_panel": m.pop("side_panel")["default_path"],
         "default_title": m["name"],

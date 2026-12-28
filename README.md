@@ -179,6 +179,18 @@ A badge signals new results. **Recent runs** keeps the last ten entries per task
 
 Background AI uses the saved API model and address. A change to either pauses the task at its next run. Review and save the task again to use the new model. Session-only keys may need to be reentered after a restart. No keys are copied into tasks. Requests can incur API fees. Each request uses only the task text and time, without page access, tools, live web search, attachments, chat history or personal memory. Browser WebGPU models are unavailable for scheduled inference. Local reminders work with any model.
 
+## Page change monitoring
+
+Click the clock, then the eye icon to watch the current page. You can also enter `/watch` or `/watch https://example.com/news`. If the extension cannot see the tab address, enter a public HTTPS URL manually.
+
+1. Check the URL and name. Remove private query parameters. The extension asks for permission on the selected host. Monitoring does not require an AI model.
+2. Leave the selector empty for the page text, or enter a CSS selector such as `main .price` or `#news li`. All matching blocks are compared in document order. **Preview text** shows what a background request can read.
+3. Choose the next check and repeat interval. The eye shortcut defaults to hourly checks. Turn on desktop notifications if desired. Save to capture the initial text immediately. Changing the address or selector starts a new history.
+4. Use **Check now** to check without shifting the schedule. **Changes and current text** shows the last ten changes as before/after excerpts, plus the latest text. Checks with no changes are silent. A badge and optional notifications signal a change or a new error. Failed requests and missing selectors preserve the last successful text.
+5. Pause, resume, edit or delete the task in the scheduler. Deleting a watch removes its local text and changes. Site permission is shared with other extension features and can be revoked in the browser.
+
+The browser must be running, but the chat panel and the watched tab may be closed. The extension fetches the URL without cookies, redirects or page scripts. It compares normalized text, ignoring whitespace-only edits, scripts and styles. Images, styling, authenticated pages and content rendered only by JavaScript are outside this mode. Use the final URL after redirects. Limits are 2 MiB per response and 200,000 extracted characters. The latest text and change history are local to the browser profile and are not sent to a model or exported with settings.
+
 ## Retrying and editing messages
 
 Click the circular arrow on a sent message to retry, or the pencil to edit it in place. Press **Send** or your chosen send shortcut. Esc and **Cancel** discard edits. Original images are attached again. The draft at the bottom stays untouched.
