@@ -56,6 +56,7 @@ try {
     return [origin, blocked, typeof globalThis.chrome?.runtime, getComputedStyle(body.querySelector("button")).color,
       await fetch("data:text/plain,test").then(() => false, () => true)];
   }), ["null", true, "undefined", "rgb(10, 20, 30)", true]);
+  assert.ok(Math.abs((await app.locator("iframe").boundingBox()).height - 760 * 0.8) < 1);
   await view.locator("button").click();
   await controls.nth(1).click();
   assert.match(await app.locator("pre").innerText(), /onclick/);
@@ -63,7 +64,19 @@ try {
   await controls.last().click();
   await p.waitForSelector(".artifact:popover-open");
   assert.equal(await view.locator("button").innerText(), "1");
+  const full = controls.nth(4);
+  await full.click();
+  await p.waitForSelector(".artifact:fullscreen");
+  assert.equal(await view.locator("button").innerText(), "1");
+  await full.click();
+  await p.waitForSelector(".artifact:popover-open");
   await controls.last().click();
+  await p.evaluate(() => Object.defineProperty(document, "fullscreenEnabled", { value: false }));
+  const [popup] = await Promise.all([context.waitForEvent("page", { timeout: 6000 }), full.click()]);
+  popup.setDefaultTimeout(5000);
+  await popup.frameLocator("iframe").locator("body[data-ready=yes]").waitFor();
+  assert.equal(await popup.locator("iframe").getAttribute("sandbox"), "allow-scripts");
+  await popup.locator("button").click();
   await controls.nth(2).click();
   assert.equal(await app.locator("iframe").count(), 0);
   const chart = p.locator(".artifact").last();
