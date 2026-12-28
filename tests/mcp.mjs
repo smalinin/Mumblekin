@@ -9,16 +9,75 @@ const { chromium } = createRequire(import.meta.url)("playwright");
 const tmp = await mkdtemp(join(tmpdir(), "mumblekin-personal-"));
 const root = join(tmp, "extension");
 
+import { createHash } from "node:crypto";
+let challenge,
+  registered,
+  refreshes = 0;
 const calls = [],
   models = [];
 const server = createServer(async (req, res) => {
   let raw = "";
   for await (const part of req) raw += part;
-  const body = raw ? JSON.parse(raw) : {};
+  const body =
+    req.url === "/token" ? Object.fromEntries(new URLSearchParams(raw)) : raw ? JSON.parse(raw) : {};
   const json = (value) => {
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify(value));
   };
+  const origin = "http://127.0.0.1:" + server.address().port;
+  if (req.url === "/.well-known/oauth-protected-resource/mcp")
+    return json({ resource: origin + "/mcp", authorization_servers: [origin] });
+  if (req.url === "/.well-known/oauth-authorization-server")
+    return json({
+      issuer: origin,
+      authorization_endpoint: origin + "/authorize",
+      token_endpoint: origin + "/token",
+      registration_endpoint: origin + "/register",
+      code_challenge_methods_supported: ["S256"],
+      authorization_response_iss_parameter_supported: true,
+    });
+  if (req.url === "/register") {
+    assert.equal(body.token_endpoint_auth_method, "none");
+    registered = body.redirect_uris[0];
+    return json({ client_id: "browser-client" });
+  }
+  if (req.url.startsWith("/authorize?")) {
+    const q = new URL(req.url, origin).searchParams;
+    assert.equal(q.get("client_id"), "browser-client");
+    assert.equal(q.get("resource"), origin + "/mcp");
+    assert.equal(q.get("code_challenge_method"), "S256");
+    assert.equal(q.get("redirect_uri"), registered);
+    challenge = q.get("code_challenge");
+    const redirect = new URL(registered);
+    redirect.search = new URLSearchParams({ code: "one-time", state: q.get("state"), iss: origin });
+    res.writeHead(302, { Location: redirect.href });
+    res.end();
+    return;
+  }
+  if (req.url === "/token") {
+    assert.equal(body.client_id, "browser-client");
+    assert.equal(body.resource, origin + "/mcp");
+    assert.equal(body.client_secret, undefined);
+    if (body.grant_type === "refresh_token") {
+      assert.equal(body.refresh_token, "fixture-refresh");
+      refreshes++;
+      return json({
+        token_type: "Bearer",
+        access_token: "fixture-fresh",
+        refresh_token: "fixture-rotated",
+        expires_in: 3600,
+      });
+    }
+    assert.equal(body.code, "one-time");
+    assert.equal(body.redirect_uri, registered);
+    assert.equal(createHash("sha256").update(body.code_verifier).digest("base64url"), challenge);
+    return json({
+      token_type: "Bearer",
+      access_token: "fixture-initial",
+      refresh_token: "fixture-refresh",
+      expires_in: 0,
+    });
+  }
   if (req.url === "/v1/chat/completions") {
     models.push(body);
     const message =
@@ -136,6 +195,7 @@ try {
   await p.click("#mcpAdd");
   await p.fill("#mcpId", "demo");
   await p.fill("#mcpUrl", origin + "/mcp");
+  await p.selectOption("#mcpAuth", "bearer");
   await p.fill("#mcpToken", "fixture-mcp-secret");
   await p.click("#mcpConnect");
   const calc = p.locator("#mcpList label").filter({ hasText: "calc" }).locator("input");
@@ -197,6 +257,47 @@ try {
   console.log(
     "Passed MCP HTTP / SSE, negotiation, pagination, bearer isolation, denial, reload, call, result and removal",
   );
+  await p.click("#mcpAdd");
+  await p.fill("#mcpId", "demo");
+  await p.fill("#mcpUrl", origin + "/mcp");
+  await p.selectOption("#mcpAuth", "oauth");
+  await p.click("#mcpFind");
+  await p.waitForFunction((url) => document.getElementById("mcpIssuer").value === url, origin);
+  await p.check("#mcpRegister");
+  await p.click("#mcpConnect");
+  try {
+    await calc.waitFor({ timeout: 10000 });
+  } catch (e) {
+    console.error(await p.innerText("#mcpError"));
+    throw e;
+  }
+  assert.equal(calls.at(-1).headers.authorization, "Bearer fixture-initial");
+  await calc.check();
+  await p.waitForFunction(() =>
+    document.querySelector('[data-group="mcp"] summary small').textContent.includes("Tools 1"),
+  );
+  await p.keyboard.press("Escape");
+  await p.reload();
+  await p.waitForSelector(".welcome");
+  await send("Call calc");
+  await p.click("#allow");
+  await p.waitForSelector(".assistant");
+  assert.equal(refreshes, 1);
+  assert.equal(calls.at(-1).headers.authorization, "Bearer fixture-fresh");
+  assert.equal(calls.at(-1).body.method, "tools/call");
+  assert.ok(!JSON.stringify(models).includes("fixture-"));
+  assert.ok(
+    !JSON.stringify(await worker.evaluate(() => chrome.storage.local.get(null))).includes("fixture-"),
+  );
+  await open();
+  await p.getByText("Sign out locally").click();
+  await p.getByText("Sign out locally").waitFor({ state: "detached" });
+  await p.waitForFunction(
+    async () => !Object.keys(await chrome.storage.session.get(null)).some((k) => k.startsWith("mcpToken:")),
+  );
+  assert.equal(await calc.isChecked(), true);
+  assert.equal(await p.locator(".mcp-server input").first().isChecked(), false);
+  console.log("Passed OAuth Identity API, discovery, registration, S256, rotation and local sign-out");
 } finally {
   await context?.close();
   server.close();

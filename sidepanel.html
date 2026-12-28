@@ -75,8 +75,27 @@
         <label><span data-i="Server ID (a–z, 0–9)|Имя сервера (a–z, 0–9)"></span>
           <input id="mcpId" placeholder="local" required maxlength="16" pattern="[a-z][a-z0-9]{0,15}" /></label>
         <label>URL<input id="mcpUrl" type="url" required placeholder="http://127.0.0.1:8000/mcp" /></label>
-        <label>Bearer token<input id="mcpToken" type="password" maxlength="8192" autocomplete="new-password" /></label>
-        <small data-i="Session only. Use HTTPS for remote servers. HTTP sends data and tokens in plain text.|Токен хранится до конца сеанса браузера. Для удалённых серверов используйте HTTPS. По HTTP данные и токены передаются открыто."></small>
+        <label><span data-i="Authentication|Авторизация"></span>
+          <select id="mcpAuth">
+            <option value="none" data-i="None|Без авторизации"></option>
+            <option value="bearer">Bearer Token</option>
+            <option value="oauth">OAuth 2.1 · PKCE</option>
+          </select>
+        </label>
+        <div id="mcpOAuth" hidden>
+          <label><span data-i="Authorization server (issuer)|Сервер авторизации (issuer)"></span>
+            <input id="mcpIssuer" type="url" placeholder="https://auth.example.org" /></label>
+          <button type="button" id="mcpFind" data-i="Find issuer|Найти сервер авторизации"></button>
+          <small data-i="Verify the issuer before signing in. Use a public client without a secret.|Перед входом проверьте адрес сервера авторизации. Используйте публичный клиент без секрета."></small>
+          <label><span data-i="Redirect URL for registration|Адрес возврата для регистрации"></span>
+            <input id="mcpRedirect" readonly /></label>
+          <label>Client ID<input id="mcpClientId" maxlength="1024" /></label>
+          <label><input id="mcpRegister" type="checkbox" /><span data-i="Register a public client automatically|Зарегистрировать публичный клиент автоматически"></span></label>
+          <label><span data-i="Scopes (optional, space-separated)|Права доступа (scope, через пробел)"></span><input id="mcpScope" maxlength="2048" /></label>
+          <small data-i="Tokens last for this browser session. HTTPS required except on localhost.|Токены хранятся до конца сеанса браузера. Кроме localhost, требуется HTTPS."></small>
+        </div>
+        <div id="mcpBearer" hidden><label>Bearer token<input id="mcpToken" type="password" maxlength="8192" autocomplete="new-password" /></label>
+        <small data-i="Session only. Use HTTPS for remote servers. HTTP sends data and tokens in plain text.|Токен хранится до конца сеанса браузера. Для удалённых серверов используйте HTTPS. По HTTP данные и токены передаются открыто."></small></div>
         <p id="mcpError" role="status"></p>
         <div class="buttons"><button type="button" data-close data-i="Cancel|Отмена"></button>
           <button id="mcpConnect" class="primary" data-i="Connect and list tools|Подключить и получить инструменты"></button></div>

@@ -1034,3 +1034,51 @@ test("MCP stateless JSON responses, tool errors, body limit and no automatic rep
   await assert.rejects(c.call("expired", {}, signal), /404/);
   assert.equal(requests.filter((r) => r.params?.name === "expired").length, 1);
 });
+
+import { codeFromCallback, login } from "../lib/tools/mcp-oauth.js";
+test("MCP OAuth validates the callback, issuer, state and unique code", () => {
+  const redirect = "https://ext.chromiumapp.org/",
+    issuer = "https://auth.example";
+  const check = (url) => codeFromCallback(url, redirect, "state", issuer, true);
+  const ok = redirect + "?code=example&state=state&iss=" + encodeURIComponent(issuer);
+  assert.equal(check(ok), "example");
+  for (const bad of [
+    ok.replace("ext.", "other."),
+    ok.replace("/?", "/wrong?"),
+    ok.replace("=state", "=oops"),
+    ok + "&code=b",
+    ok + "&state=state",
+    ok + "&error=denied",
+    ok.replace("auth.", "other."),
+    ok.split("&iss")[0],
+    ok + "#code=other",
+  ])
+    assert.throws(() => check(bad));
+});
+test("MCP OAuth rejects plain HTTP outside loopback and issuers without S256", async (t) => {
+  const signal = AbortSignal.timeout(2000);
+  const issuer = "https://auth.example";
+  const settings = { issuer, clientId: "test" };
+  await assert.rejects(login("http://server.example/mcp", settings, signal), /HTTPS/);
+  const before = globalThis.chrome;
+  globalThis.chrome = { permissions: { request: async () => true } };
+  try {
+    const metadata = {
+      issuer,
+      authorization_endpoint: issuer + "/authorize",
+      token_endpoint: issuer + "/token",
+      code_challenge_methods_supported: ["plain"],
+    };
+    t.mock.method(globalThis, "fetch", async () => Response.json(metadata));
+    await assert.rejects(login("https://server.example/mcp", settings, signal), /S256/);
+    metadata.code_challenge_methods_supported = ["S256"];
+    metadata.issuer = "https://other.example";
+    await assert.rejects(login("https://server.example/mcp", settings, signal), /issuer mismatch/);
+    metadata.issuer = issuer;
+    metadata.token_endpoint = "https://other.example/token";
+    await assert.rejects(login("https://server.example/mcp", settings, signal), /origin/);
+  } finally {
+    if (before === undefined) delete globalThis.chrome;
+    else globalThis.chrome = before;
+  }
+});
