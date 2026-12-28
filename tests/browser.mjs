@@ -94,6 +94,8 @@ const server = createServer(async (req, res) => {
   res.setHeader("content-type", "text/event-stream");
   res.end(
     "data: " +
+      JSON.stringify({ choices: [{ delta: { reasoning_content: "test thought <img>" } }] }) +
+      "\n\ndata: " +
       JSON.stringify({ choices: [{ delta: { content: "**Done**" }, finish_reason: "stop" }] }) +
       '\n\ndata: {"choices":[],"usage":{"prompt_tokens":1200,"completion_tokens":34,"total_tokens":1234}}' +
       "\n\ndata: [DONE]\n\n",
@@ -1056,6 +1058,11 @@ try {
   }
   await panel.waitForSelector(".assistant strong");
   assert.equal(await panel.innerText(".assistant .bar b"), brand);
+  const thoughtCard = panel.locator("#chat .ai-thinking").first();
+  assert.equal(await thoughtCard.evaluate((node) => node.open), false);
+  await thoughtCard.locator("summary").click();
+  assert.equal(await thoughtCard.locator("div").textContent(), "test thought <img>");
+  assert.equal(await thoughtCard.locator("img").count(), 0);
   assert.equal(received.length, 5);
   assert.equal(received[0].messages.at(-1).content, "Review [" + excerpt + "]");
   assert.equal(await panel.locator(".paste-card").count(), 0);
@@ -1110,6 +1117,7 @@ try {
   await panel.fill("#input", "Continue");
   await click("send");
   await panel.waitForFunction(() => document.querySelectorAll(".assistant strong").length === 2);
+  assert.ok(!JSON.stringify(received[5].messages).includes("test thought"));
   assert.equal(received[5].tools.length, 5);
   assert.equal(received[5].messages.at(-2).content, "**Done**");
   await click("new");

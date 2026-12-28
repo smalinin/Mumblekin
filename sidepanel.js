@@ -21,6 +21,7 @@ import { visibleGroups } from "./lib/ai/prompt-collection.js";
 import { attachCommands, parseCommand, changeReasoning, directCommand } from "./components/commands.js";
 import { customEditor } from "./components/custom-tools.js";
 import { activeTools, tools } from "./lib/tools/index.js";
+import { thinkingCard, thinkingView } from "./lib/ai/thinking.js";
 import { runAgent, usage } from "./lib/ai/agent.js";
 import { tr, createWebClient } from "./lib/ai/web-client.js";
 import { artifacts } from "./components/artifacts.js";
@@ -88,6 +89,10 @@ function copy(get) {
   });
 }
 function message(entry, preview = entry.content) {
+  if (entry.role === "thinking") {
+    if (cfg.showThinking) chat.append(thinkingCard(tr, entry.content, entry.ms));
+    return;
+  }
   const block = el("article", null, entry.role);
   if (entry.role === "tool") {
     const details = el("details");
@@ -648,6 +653,13 @@ async function send(replay) {
   busy(true);
   status(tr("Connecting…", "Подключаюсь…"));
   let tab, reply, view, timer;
+  const trace = cfg.showThinking ? thinkingView(tr, (card) => {
+    chat.insertBefore(card, view?.block ?? null);
+    scroll();
+  }, (_, content, ms) => {
+    const index = reply ? session.entries.indexOf(reply) : session.entries.length;
+    session.entries.splice(index, 0, { role: "thinking", content, ms });
+  }) : null;
   const append = (entry, preview) => {
     session.entries.push(entry);
     const node = message(entry, preview);
@@ -761,6 +773,7 @@ async function send(replay) {
       personal,
       propose: allowProposal ? notebook.propose : undefined,
       web,
+      trace,
       onStats: showStats,
       onRoute: toolCount,
       manual,
@@ -838,6 +851,7 @@ async function send(replay) {
     finish();
     status(manual ? tr("Messages compressed", "Сжато сообщений") + " · " + compressed : "");
   } catch (e) {
+    trace?.discard();
     finish(true);
     if (direct && !signal.aborted && e.name !== "NotAllowedError")
       recordCommand(prompt + "\n\n" + e.message, true);
@@ -959,7 +973,7 @@ $("export").onclick = () => {
   const md = [
     "# " + session.title,
     session.model,
-    ...session.entries.map(
+    ...session.entries.filter((e) => e.role !== "thinking").map(
       (e) =>
         "## " +
         (e.name || e.role) +
