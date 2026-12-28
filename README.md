@@ -24,9 +24,9 @@ Run either command from the repository root with Python 3.8 or later. The script
 Both scripts write to `dist/` and read the version from `manifest.json`. Running the same script again replaces the archive for that version. Each package includes local assets and the wllama runtime. It excludes model weights, user settings, API keys, chat history, tests and build scripts.
 
 - **Chrome** — extract `dude-mumblekin-<version>-chrome.zip` into a separate directory and load it via `chrome://extensions`.
-- **Firefox** — open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and select `dude-mumblekin-<version>-firefox.xpi`. The package is unsigned. Reload it after restarting Firefox. Permanent installation in standard Firefox requires Mozilla signing.
+- **Firefox 154+** — open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and select `dude-mumblekin-<version>-firefox.xpi`. The package is unsigned. Reload it after restarting Firefox. Permanent installation in standard Firefox requires Mozilla signing.
 
-The experimental Firefox build uses a [sidebar](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/sidebar_action) and a [background script](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/background). Arbitrary JavaScript execution and custom JS tools are disabled because the sandbox depends on Chrome. Packaging leaves the source manifest unchanged.
+The experimental Firefox build uses a [sidebar](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/sidebar_action) and a [background script](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/background). The XPI supports the JavaScript and Python sandboxes and custom JS tools. Packaging leaves the source manifest unchanged.
 
 ## Installing in Chrome
 
@@ -204,7 +204,7 @@ Type `/` at the beginning of a message. The menu filters as you type. Select wit
 | `/search query` | Find links with the selected search engine. |
 | `/fetch https://example.com/` | Read page text. |
 | `/tables https://example.com/` | Extract tables from HTML. |
-| `/python np.mean([2, 4, 6])` | Run Python locally in Chrome after enabling the sandbox. |
+| `/python np.mean([2, 4, 6])` | Run Python locally after enabling the sandbox. |
 | `/js return 6 * 7` | Run code in the sandbox. |
 
 Direct tool commands require the corresponding tool to be enabled. They use the usual approvals and return results directly to you. The model does not receive those results. For tabs, searches and pages, history keeps the command without preview text. For JavaScript it stores code and output.
@@ -388,9 +388,9 @@ Enter `{"n":4}` as test arguments. Expect `{"square":16}`. Use `{}` for a functi
 
 **Web Search & Web Fetch.** Set result count, SafeSearch, region, language, date range and up to five search domains. Configure the minimum request interval and retries for temporary errors. The in-memory cache defaults to five minutes for searches and 15 minutes for pages. Switching chats, saving settings or closing the panel clears it. Cached reads require the same permissions.
 
-### Python sandbox in Chrome
+### Python sandbox in Chrome and Firefox
 
-Open **Settings → Python sandbox**, enable Python and save. Choose **Agent** or **Developer**. This feature is off by default. The Firefox build omits the runtime because it lacks the isolated sandbox used here.
+Open **Settings → Python sandbox**, enable Python and save. Choose **Agent** or **Developer**. This feature is off by default. The XPI bundles the same offline runtime and requires Firefox 154 or newer for isolated sandbox pages.
 
 Run a local command without calling a model. Paste the entire block and send it as one message.
 

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import { routerMode, routingModes } from "../lib/ai/tool-router.js";
 import { roles, roleId, roleOverrides } from "../lib/ai/roles.js";
-import { pythonSupported } from "../lib/tools/python.js";
 import { credentialFor, saveCredential } from "../lib/browser/credentials.js";
 import { pageTools } from "../lib/browser/automation.js";
 import { imageCapability, modelKey } from "../lib/ai/images.js";
@@ -116,7 +115,6 @@ export function settings(cfg, onSave) {
     sectionHeading(summary, section.dataset.glyph);
     previews[section.dataset.group] = summary.querySelector("small");
   }
-  previews.python.closest("details").hidden = !pythonSupported;
   const pageBoxes = pageTools.map(({ function: spec }) => {
     const label = el("label"),
       box = el("input");

@@ -15,7 +15,7 @@
     window.addEventListener("message", function initialize(event) {
       if (
         event.source !== parent ||
-        !event.origin.startsWith("chrome-extension://") ||
+        !/^(?:chrome|moz)-extension:\/\/[^/]+$/.test(event.origin) ||
         event.data !== "qt-js" ||
         event.ports.length !== 1
       )

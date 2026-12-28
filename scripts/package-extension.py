@@ -41,9 +41,8 @@ def python_assets():
         yield "vendor/pyodide/" + name
 
 
-def assets(firefox):
-    if not firefox:
-        yield from python_assets()
+def assets():
+    yield from python_assets()
     yield from ("LICENSE", "NOTICE", "background.js", "sidepanel.html", "sidepanel.js")
     for folder in ("components", "fonts", "icons", "lib", "styles", "vendor"):
         for path in sorted((ROOT / folder).rglob("*")):
@@ -58,7 +57,7 @@ def assets(firefox):
 
 
 def firefox_manifest(m):
-    del m["minimum_chrome_version"], m["key"], m["sandbox"], m["content_security_policy"]["sandbox"]
+    del m["minimum_chrome_version"], m["key"]
     m["permissions"].remove("sidePanel")
     m["sidebar_action"] = {
         "default_panel": m.pop("side_panel")["default_path"],
@@ -66,7 +65,7 @@ def firefox_manifest(m):
         "open_at_install": False,
     }
     m["background"] = {"scripts": [m["background"]["service_worker"]]}
-    m["browser_specific_settings"] = {"gecko": {"id": "dude-mumblekin@quant-terminal.local"}}
+    m["browser_specific_settings"] = {"gecko": {"id": "dude-mumblekin@quant-terminal.local", "strict_min_version": "154.0"}}
 
 
 def package(browser):
@@ -82,9 +81,7 @@ def package(browser):
     try:
         with ZipFile(path, "w", ZIP_DEFLATED, compresslevel=9) as archive:
             archive.writestr("manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False))
-            for name in assets(firefox):
-                if firefox and name in {"lib/tools/sandbox-frame.html", "lib/tools/python-frame.html"}:
-                    continue
+            for name in assets():
                 data = (ROOT / name).read_bytes()
                 if firefox and name.endswith(".js") and not name.startswith("vendor/"):
                     # Firefox's browser namespace exposes promise-based WebExtension APIs.

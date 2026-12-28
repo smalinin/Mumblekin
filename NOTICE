@@ -30,7 +30,7 @@ Third-party components retain their own licenses.
   MIT. See vendor/llama-cpp.LICENSE.
 - markdown-it, Vitaly Puzrin and Alex Kocharin, MIT.
   See vendor/markdown-it.LICENSE.
-- Chrome bundle only: Pyodide 314.0.8, MPL 2.0, vendor/pyodide/Pyodide.LICENSE.
+- Pyodide 314.0.8, MPL 2.0, vendor/pyodide/Pyodide.LICENSE.
   Source: https://github.com/pyodide/pyodide/tree/314.0.8
   Python 3.14.2, Python Software Foundation, vendor/pyodide/Python.LICENSE.
   NumPy, pandas, Matplotlib and dependencies retain their license notices
