@@ -134,6 +134,8 @@ export function settings(cfg, onSave) {
   function updatePreviews() {
     previews.automation.textContent = pageBoxes.filter((b) => b.checked).length + " / " + pageBoxes.length;
     const selected = (field) => field.selectedOptions[0]?.textContent || "";
+    previews.memory.textContent = selected(fields.memoryEnabled) + " · " + fields.memoryTotal.value;
+    previews.skills.textContent = selected(fields.skillsEnabled) + " · " + fields.skillCount.value;
     const browser = fields.provider.value === "browser";
     const model = browser ? selected($("gpuModel")).split(" - ")[0] : fields.model.value;
     previews.model.textContent = [selected(fields.provider), model].filter(Boolean).join(" · ");

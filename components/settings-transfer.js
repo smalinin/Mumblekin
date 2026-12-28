@@ -11,10 +11,14 @@ import {
   parseSettings,
   mergePrompts,
   importTools,
+  importLibrary,
 } from "../lib/browser/settings-file.js";
 import { selectFile, unload } from "../lib/wllama/client.js";
 
 const labels = {
+  memory: ["Persistent memory · all models, plain text", "Постоянная память · все модели, открытый текст"],
+  skills: ["Custom skills and built-in edits", "Свои навыки и изменения встроенных"],
+  personal: ["Memory, tab mentions and skill settings", "Настройки памяти, вкладок и навыков"],
   prompts: ["Prompt collection", "Коллекция промптов"],
   scripts: ["Custom JS tools", "Свои JS-инструменты"],
   appearance: ["Appearance and send key", "Оформление и клавиша отправки"],
@@ -39,7 +43,7 @@ export function settingsTransfer(cfg, applied) {
   let incoming, local, rows, controller;
   const snapshot = async () => {
     rows = await allTools();
-    local = exportData(cfg, await chrome.storage.local.get(["theme", "fontSize"]), rows);
+    local = exportData(cfg, await chrome.storage.local.get(["theme", "fontSize", "assistantLibrary"]), rows);
   };
   function preview(data, importing) {
     list.replaceChildren();
@@ -48,7 +52,7 @@ export function settingsTransfer(cfg, applied) {
       ? tr("Import settings", "Импорт настроек")
       : tr("Export settings", "Экспорт настроек");
     action.textContent = importing ? tr("Import", "Импортировать") : tr("Download JSON", "Скачать JSON");
-    $("transferMode").hidden = !importing || !(data.prompts || data.scripts);
+    $("transferMode").hidden = !importing || !(data.prompts || data.scripts || data.memory || data.skills);
     $("transferMode").value = "merge";
     $("importNote").hidden = !importing;
     for (const [key, value] of Object.entries(data)) {
@@ -57,8 +61,8 @@ export function settingsTransfer(cfg, applied) {
         title = el("span", tr(...labels[key]));
       box.type = "checkbox";
       box.value = key;
-      box.checked = !importing || !["models", "switches"].includes(key);
-      let detail = "";
+      box.checked = key !== "memory" && (!importing || !["models", "switches", "personal"].includes(key));
+      let detail = ["skills", "memory"].includes(key) ? String(value.length) : "";
       if (key === "scripts") detail = value.length + " · " + value.map((t) => t.name).join(", ");
       if (key === "prompts")
         detail =
@@ -161,7 +165,7 @@ export function settingsTransfer(cfg, applied) {
         if (picked.appearance.sendKey) changes.sendKey = picked.appearance.sendKey;
         Object.assign(storage, { theme, fontSize });
       }
-      for (const k of ["history", "web", "models", "switches"])
+      for (const k of ["history", "web", "models", "switches", "personal"])
         if (picked[k]) Object.assign(changes, picked[k]);
       if (picked.switches) Object.assign(changes, { pageConsent: "ask", jsNetwork: false, jsDomains: "" });
       if (picked.models || picked.switches) {
@@ -169,12 +173,27 @@ export function settingsTransfer(cfg, applied) {
         changes.pageConsent = "ask";
       }
       if (Object.keys(changes).length) storage.config = { ...old, ...changes };
-      download(settingsFile(local), "backup");
-      if (next) await replaceTools(next);
+      const backupKeys = Object.keys(local).filter((key) => key !== "memory" || picked.memory);
+
+      let toolsWritten = false;
       try {
-        if (Object.keys(storage).length) await chrome.storage.local.set(storage);
+        await navigator.locks.request("assistantLibrary", async () => {
+          if (picked.memory || picked.skills) {
+            const { assistantLibrary = [] } = await chrome.storage.local.get("assistantLibrary");
+            const latest = exportData(cfg, { assistantLibrary }, rows);
+            local.memory = latest.memory;
+            local.skills = latest.skills;
+            storage.assistantLibrary = importLibrary(assistantLibrary, picked, replace);
+          }
+          download(settingsFile(local, backupKeys), "backup");
+          if (next) {
+            await replaceTools(next);
+            toolsWritten = true;
+          }
+          if (Object.keys(storage).length) await chrome.storage.local.set(storage);
+        });
       } catch (e) {
-        if (next) await replaceTools(rows);
+        if (toolsWritten) await replaceTools(rows);
         throw e;
       }
       Object.assign(cfg, changes);

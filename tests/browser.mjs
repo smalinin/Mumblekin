@@ -973,7 +973,7 @@ try {
   assert.deepEqual(network, [["run_javascript", "JavaScript · HTTPS GET"], "=> Source body"]);
   const click = (id) => panel.locator("#" + id).click();
   await click("settings");
-  assert.equal(await panel.locator("#config .ai-section > summary .ai-section-icon svg").count(), 12);
+  assert.equal(await panel.locator("#config .ai-section > summary .ai-section-icon svg").count(), 14);
   await panel.click('[data-group="collection"] > summary');
   await click("aiCollectionAddGroup");
   await panel.fill("#aiCollectionTitle", "Test Group");
@@ -992,7 +992,7 @@ try {
   await panel.focus("#input");
   await panel.keyboard.type("/");
   assert.ok(await panel.isVisible("#commandMenu"));
-  assert.equal(await panel.locator("#commandMenu [role=option]").count(), 8);
+  assert.equal(await panel.locator("#commandMenu [role=option]").count(), 11);
   await panel.press("#input", "ArrowDown");
   await panel.press("#input", "Tab");
   assert.equal(await panel.inputValue("#input"), "/reasoning ");

@@ -540,7 +540,8 @@ small {
 #grantScope {
   color: var(--accent);
 }
-#allowSession, #allowSite {
+#allowSession,
+#allowSite {
   width: 100%;
 }
 #permission .buttons {
@@ -1082,4 +1083,112 @@ footer:has(#pastedText:not(:empty)) #input {
 }
 #routerBadge:hover {
   background: var(--hover);
+}
+
+/* Saved notes, reusable instructions and tab references */
+#mentionButton {
+  height: 32px;
+  width: 32px;
+  padding: 0;
+  color: var(--dim);
+  background: transparent;
+  border-color: transparent;
+  font-size: 17px;
+}
+#composer .in-use,
+#mentionButton:hover {
+  color: var(--accent);
+  background: var(--hover);
+}
+#mentionMenu {
+  position: absolute;
+  bottom: 100%;
+  inset-inline: 12px;
+  z-index: 4;
+  max-height: 44vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 6px 24px #0003;
+}
+#mentionMenu [role="option"] {
+  border-radius: 8px;
+  padding: 7px;
+  cursor: pointer;
+}
+#mentionMenu [aria-selected="true"],
+#mentionMenu [role="option"]:hover {
+  background: var(--hover);
+}
+#mentionMenu b,
+#mentionMenu small,
+.context-chips button,
+.library-row button:not(:has(svg)) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.context-chips {
+  max-height: 16vh;
+  overflow: auto;
+}
+#tabChips,
+.context-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+.context-chips button {
+  max-width: 100%;
+  color: var(--accent);
+  font-size: var(--small-size);
+  padding: 4px 8px;
+  margin-bottom: 3px;
+  border-radius: 14px;
+}
+#libraryHint,
+#libraryError,
+.library-row {
+  overflow-wrap: anywhere;
+}
+#libraryHint {
+  margin-bottom: 12px;
+}
+#libraryBody textarea {
+  background: var(--base);
+  border: 1px solid var(--line);
+  resize: vertical;
+}
+#libraryBody textarea:focus {
+  border-color: var(--accent);
+}
+.library-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.library-row > :nth-child(2):not(:has(svg)) {
+  flex: 1;
+  text-align: left;
+}
+#libraryError {
+  color: var(--red);
+}
+#skillChip[hidden] {
+  display: none;
+}
+.assistant .save-memory {
+  margin-left: auto;
+}
+#libraryBody > button {
+  margin: 0 6px 6px 0;
+}
+#libraryBody .buttons {
+  justify-content: flex-end;
 }
