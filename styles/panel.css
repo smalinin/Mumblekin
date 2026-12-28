@@ -1192,3 +1192,26 @@ footer:has(#pastedText:not(:empty)) #input {
 #libraryBody .buttons {
   justify-content: flex-end;
 }
+
+.mcp-server {
+  border-top: 1px solid var(--line);
+  padding: 8px 0;
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+.mcp-server summary {
+  cursor: pointer;
+  font-size: var(--small-size);
+  color: var(--accent);
+}
+.mcp-server pre {
+  max-height: 160px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+#mcpEditor .buttons, .mcp-server .buttons {
+  flex-wrap: wrap;
+}
+#mcpError, #mcpStatus {
+  overflow-wrap: anywhere;
+}

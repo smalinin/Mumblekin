@@ -940,3 +940,145 @@ test("personal transfer validates sections, disables imported entries and isolat
   assert.throws(() => parseSettings(settingsFile({ memory: [{ ...local, scope: "javascript:foo" }] })));
   assert.throws(() => parseSettings(settingsFile({ skills: [{ ...local, text: "x".repeat(48001) }] })));
 });
+
+import { catalog, mcpSchemas } from "../lib/tools/mcp.js";
+import { endpoint, client } from "../lib/tools/mcp-http.js";
+
+test("MCP isolates tool names, role, router and refreshed schemas", () => {
+  const spec = {
+    name: "do.work",
+    description: "work",
+    inputSchema: {
+      type: "object",
+      properties: { values: { type: "array" } },
+      required: ["values"],
+      additionalProperties: false,
+    },
+  };
+  const list = [spec, { ...spec, name: "do_work" }, { ...spec, name: "x".repeat(90) }];
+  const initial = catalog("one", list);
+  assert.ok(initial.every((t) => !t.enabled && t.alias.length <= 64));
+  assert.equal(new Set(initial.map((t) => t.alias)).size, 3);
+  const tools = initial.map((t) => ({ ...t, enabled: true }));
+  const cfg = { ...routerConfig, mcpServers: [{ id: "one", revision: "abc", enabled: true, tools }] };
+  assert.equal(mcpSchemas({ ...cfg, role: "chat" }).length, 0);
+  assert.equal(mcpSchemas({ ...cfg, mcpServers: [{ ...cfg.mcpServers[0], enabled: false }] }).length, 0);
+  const schemas = mcpSchemas(cfg);
+  assert.deepEqual(validate(schemas, tools[0].alias, '{"values":[1,2]}'), { values: [1, 2] });
+  assert.throws(() => validate(schemas, tools[0].alias, '{"extra":true}'));
+  assert.equal(
+    routingNames(createRouter(cfg, {}, "call MCP do.work")).filter((n) => n.startsWith("mcp-")).length,
+    1,
+  );
+  const router = createRouter(cfg, {});
+  assert.equal(router.resolve({ groups: ["mcp"] }).enabled.length, 3);
+  assert.equal(
+    createRouter({ ...cfg, routerMode: "search" }, {}).resolve({ query: tools[1].alias }).enabled[0],
+    tools[1].alias,
+  );
+  assert.equal(catalog("one", [{ ...spec, description: "changed" }], tools)[0].enabled, false);
+  assert.equal(catalog("one", [spec], tools)[0].enabled, true);
+  assert.notEqual(catalog("two", [spec])[0].alias, tools[0].alias);
+  assert.notEqual(toolSignature(cfg), toolSignature(routerConfig));
+});
+test("MCP only accepts clean HTTP endpoints and preserves trailing slashes", () => {
+  assert.equal(endpoint("http://localhost:9000/mcp/"), "http://localhost:9000/mcp/");
+  for (const raw of [
+    "file:///tmp/one",
+    "https://u:p@localhost/mcp",
+    "https://host/mcp?token=secret",
+    "ftp://host/mcp",
+    "https://host/#x",
+  ])
+    assert.throws(() => endpoint(raw));
+});
+test("MCP rejects mismatched responses and unsupported protocol versions", async (t) => {
+  let reply;
+  t.mock.method(globalThis, "fetch", async () => Response.json(reply));
+  for (const response of [
+    { jsonrpc: "2.0", id: 2, result: {} },
+    { jsonrpc: "2.0", id: 1, result: { protocolVersion: "unsupported" } },
+    { jsonrpc: "2.0", id: 1, error: { code: -1, message: "unavailable" } },
+  ]) {
+    reply = response;
+    await assert.rejects(client("http://localhost/mcp").list(AbortSignal.timeout(1000)), /MCP/);
+  }
+});
+
+test("MCP stateless JSON responses, tool errors, body limit and no automatic replay", async (t) => {
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    const request = JSON.parse(options.body);
+    requests.push(request);
+    assert.equal(options.credentials, "omit");
+    assert.equal(options.redirect, "error");
+    const result = (value) => Response.json({ jsonrpc: "2.0", id: request.id, result: value });
+    if (request.method === "initialize")
+      return result({ protocolVersion: "2025-11-25", capabilities: { tools: {} } });
+    if (request.method === "notifications/initialized") return new Response(null, { status: 202 });
+    if (request.params.name === "huge")
+      return result({ content: [{ type: "text", text: "x".repeat(2 * 1024 * 1024) }] });
+    if (request.params.name === "expired") return new Response(null, { status: 404 });
+    return result({
+      isError: true,
+      content: [
+        { type: "text", text: "denied" },
+        { type: "image", data: "private" },
+      ],
+    });
+  });
+  const c = client("http://localhost:9000/mcp");
+  const signal = AbortSignal.timeout(2000);
+  assert.deepEqual(await c.call("demo", {}, signal), { isError: true, text: "denied\n[MCP: image omitted]" });
+  await assert.rejects(c.call("huge", {}, signal), /2 MiB/);
+  await assert.rejects(c.call("expired", {}, signal), /404/);
+  assert.equal(requests.filter((r) => r.params?.name === "expired").length, 1);
+});
+
+import { codeFromCallback, login } from "../lib/tools/mcp-oauth.js";
+test("MCP OAuth validates the callback, issuer, state and unique code", () => {
+  const redirect = "https://ext.chromiumapp.org/",
+    issuer = "https://auth.example";
+  const check = (url) => codeFromCallback(url, redirect, "state", issuer, true);
+  const ok = redirect + "?code=example&state=state&iss=" + encodeURIComponent(issuer);
+  assert.equal(check(ok), "example");
+  for (const bad of [
+    ok.replace("ext.", "other."),
+    ok.replace("/?", "/wrong?"),
+    ok.replace("=state", "=oops"),
+    ok + "&code=b",
+    ok + "&state=state",
+    ok + "&error=denied",
+    ok.replace("auth.", "other."),
+    ok.split("&iss")[0],
+    ok + "#code=other",
+  ])
+    assert.throws(() => check(bad));
+});
+test("MCP OAuth rejects plain HTTP outside loopback and issuers without S256", async (t) => {
+  const signal = AbortSignal.timeout(2000);
+  const issuer = "https://auth.example";
+  const settings = { issuer, clientId: "test" };
+  await assert.rejects(login("http://server.example/mcp", settings, signal), /HTTPS/);
+  const before = globalThis.chrome;
+  globalThis.chrome = { permissions: { request: async () => true } };
+  try {
+    const metadata = {
+      issuer,
+      authorization_endpoint: issuer + "/authorize",
+      token_endpoint: issuer + "/token",
+      code_challenge_methods_supported: ["plain"],
+    };
+    t.mock.method(globalThis, "fetch", async () => Response.json(metadata));
+    await assert.rejects(login("https://server.example/mcp", settings, signal), /S256/);
+    metadata.code_challenge_methods_supported = ["S256"];
+    metadata.issuer = "https://other.example";
+    await assert.rejects(login("https://server.example/mcp", settings, signal), /issuer mismatch/);
+    metadata.issuer = issuer;
+    metadata.token_endpoint = "https://other.example/token";
+    await assert.rejects(login("https://server.example/mcp", settings, signal), /origin/);
+  } finally {
+    if (before === undefined) delete globalThis.chrome;
+    else globalThis.chrome = before;
+  }
+});
