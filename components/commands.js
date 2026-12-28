@@ -135,8 +135,12 @@ export function attachCommands(cfg, input, resize, send) {
     }
     if (!menu.hidden && (["Tab", "ArrowDown", "ArrowUp", "Escape"].includes(e.key) || submit)) {
       e.preventDefault();
-      if (e.key === "Escape") close();
-      else if (e.key === "Tab" || submit) choose(menu.children[index], !submit);
+      if (e.key === "Escape") {
+        // Suggestions match the entire trimmed input. Cancel only that command.
+        const start = input.value.length - input.value.trimStart().length;
+        input.setRangeText("", start, input.value.length, "end");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      } else if (e.key === "Tab" || submit) choose(menu.children[index], !submit);
       else select(index + (e.key === "ArrowDown" ? 1 : -1));
     } else if (submit) {
       e.preventDefault();
