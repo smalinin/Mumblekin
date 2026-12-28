@@ -1,122 +1,126 @@
-# Dude Mumblekin для Chrome и Firefox
+# Dude Mumblekin for Chrome and Firefox
 
-Боковая панель с AI-напарником на JavaScript. Расширение работает без Quant Terminal, Vue, сборки и промежуточного прокси. Модель работает внутри браузера через wllama и WebGPU или на выбранном сервере с OpenAI-совместимым API Chat Completions.
+**English** · [Русский](README.ru.md)
 
-## Автор и лицензия
+Dude Mumblekin is an AI assistant that runs in your browser’s side panel. Ask questions about a page, search the web, fill forms or create your own JavaScript tools. Run a model in the browser with wllama and WebGPU, or connect to a server that supports the OpenAI Chat Completions API.
 
-**Автор — Sergey Malinin.** Код и документация Dude Mumblekin распространяются под [Mozilla Public License 2.0](LICENSE) (`MPL-2.0`). Sergey Malinin разработал AI-напарника для браузерной версии Quant Terminal и затем перенёс его в самостоятельное расширение. В исходном Quant Terminal AI-напарника не было.
+The extension uses plain JavaScript. You can load it directly from this repository without Quant Terminal, Vue, a build step or a proxy.
 
-В архивах Chrome и Firefox доступны исходные файлы JavaScript, HTML и CSS. Для просмотра распакуйте ZIP или XPI. Сведения об авторстве, сторонних компонентах и исключениях приведены в [NOTICE](NOTICE). Лицензия на код не распространяется на изображения персонажа и отдельно загружаемые веса моделей.
+## Author and license
 
-## Упаковка для Chrome и Firefox
+**Author — Sergey Malinin.** The code and documentation are available under the [Mozilla Public License 2.0](LICENSE) (`MPL-2.0`). Sergey Malinin first developed the assistant for the browser edition of Quant Terminal and later adapted it into a standalone extension. The original Quant Terminal had no AI assistant.
 
-В папке `copilot` выполните нужную команду. Требуется Python 3.8 или новее со стандартной библиотекой.
+Extract the Chrome ZIP or Firefox XPI to inspect the JavaScript, HTML and CSS sources. See [NOTICE](NOTICE) for credits, third-party components and exceptions. The MPL grant excludes the character artwork and separately downloaded model weights.
+
+## Packaging for Chrome and Firefox
+
+Run either command from the repository root with Python 3.8 or later. The scripts use only the standard library.
 
 ```sh
 ./pack-chrome.sh
 ./pack-firefox.sh
 ```
 
-Архивы создаются в `dist/`. Номер версии берётся из `manifest.json`. Повторный запуск заменяет архив той же версии. В комплект входят локальные ресурсы и движок wllama. Файлы моделей, настройки, ключи API, история чатов, тесты и скрипты сборки в архивы не включаются.
+Both scripts write to `dist/` and read the version from `manifest.json`. Running the same script again replaces the archive for that version. Each package includes local assets and the wllama runtime. It excludes model weights, user settings, API keys, chat history, tests and build scripts.
 
-- **Chrome** — распакуйте `dude-mumblekin-<версия>-chrome.zip` в отдельную папку и выберите её при установке через `chrome://extensions`.
-- **Firefox** — откройте `about:debugging#/runtime/this-firefox`, нажмите «Загрузить временное дополнение» и выберите `dude-mumblekin-<версия>-firefox.xpi`. Сборка не подписана. После перезапуска браузера загрузите её снова. Для постоянной установки в обычном Firefox нужна подпись Mozilla.
+- **Chrome** — extract `dude-mumblekin-<version>-chrome.zip` into a separate directory and load it via `chrome://extensions`.
+- **Firefox** — open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and select `dude-mumblekin-<version>-firefox.xpi`. The package is unsigned. Reload it after restarting Firefox. Permanent installation in standard Firefox requires Mozilla signing.
 
-В Firefox используются [боковая панель](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/sidebar_action) и [фоновый скрипт](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/background). Сборка экспериментальная. Выполнение произвольного JavaScript и пользовательских JS-инструментов отключено, поскольку реализация песочницы рассчитана на Chrome. Исходный манифест при сборке остаётся без изменений.
+The experimental Firefox build uses a [sidebar](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/sidebar_action) and a [background script](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/background). Arbitrary JavaScript execution and custom JS tools are disabled because the sandbox depends on Chrome. Packaging leaves the source manifest unchanged.
 
-## Установка в Chrome
+## Installing in Chrome
 
-1. В Chrome 120 или новее откройте `chrome://extensions` и включите режим разработчика.
-2. Нажмите «Загрузить распакованное расширение» и выберите папку `copilot`, содержащую `manifest.json`.
-3. Закрепите Dude Mumblekin на панели Chrome. Откройте веб-страницу и нажмите значок Dude Mumblekin.
-4. В настройках с шестерёнкой выберите провайдера. Для Browser WebGPU перейдите к разделу ниже. Для сервера проверьте Base URL. По умолчанию используется `http://127.0.0.1:8080/v1` и модель `hy4.1-flash`. Для другого сервера укажите его адрес до `/v1` включительно или соответствующий корень API. Для внешнего сервера используйте HTTPS.
-5. Если нужен ключ, введите его после выбора адреса. Нажмите «Загрузить модели» и разрешите доступ к серверу. Если сервер не поддерживает GET /models, введите идентификатор вручную. Нажмите «Сохранить».
-6. Отправьте вопрос кнопкой с самолётиком или Ctrl+Enter. По умолчанию Enter вставляет новую строку. В **Настройки → Отправка** можно выбрать Enter для отправки. В этом режиме для новой строки нажмите Shift+Enter. Красный квадрат останавливает запрос. После обновления файлов нажмите «Обновить» на странице расширений и заново откройте панель.
+1. Open `chrome://extensions` in Chrome 120 or later and enable **Developer mode**.
+2. Click **Load unpacked** and select the directory containing `manifest.json`, either the repository root or the extracted archive.
+3. Pin Dude Mumblekin to the toolbar. Open a web page and click the extension icon.
+4. Open **Settings** using the gear icon. Select a provider. For local inference in the browser, see [Browser WebGPU](#browser-webgpu-with-wllama). For a model server, check the base URL. The defaults are `http://127.0.0.1:8080/v1` and `hy4.1-flash`. For another server, enter the URL including `/v1` or its equivalent API root. Use HTTPS for remote servers.
+5. Enter an API key if required, after choosing the address. Click **Load models** and grant access to the server. If it lacks `GET /models`, enter the model ID manually. Click **Save**.
+6. Send a question with the paper plane button or **Ctrl+Enter**. By default, Enter inserts a line break. If you choose Enter in the send shortcut settings, use Shift+Enter for a line break. The red square stops the request. After updating the files, click **Reload** on the extensions page and reopen the panel.
 
-Внешние провайдеры OpenAI, OpenRouter и DeepSeek представлены настройками адресов. Нужны действительный ключ и поддерживаемая модель. Вход через ChatGPT OAuth отключён. Если сервер отклоняет потоковый запрос, выключите «Потоковые ответы». Если сервер не поддерживает вызовы функций, выключите все инструменты для обычного чата.
+OpenAI, OpenRouter and DeepSeek have preset endpoints. Supply a valid key and a supported model. ChatGPT OAuth is disabled. If the server rejects streaming requests, turn off streaming. For plain chat with a model that lacks function calling, disable all tools.
 
-Вверху настроек можно выбрать системную, светлую или тёмную тему и размер шрифта от 10 до 20 px. Вариант «По умолчанию» возвращает 13 px. Для интерфейса, чата и кода используется встроенный шрифт Inter с кириллицей и латиницей. Файлы шрифта и лицензия находятся в `fonts/`. Выбор применяется сразу и запоминается без нажатия «Сохранить».
+At the top of Settings, choose the system, light or dark theme and a font size from 10 to 20 px. **Default** restores 13 px. The UI, chat and code use the bundled Inter font with Latin and Cyrillic support. See `fonts/` for the files and license. Appearance changes apply and persist immediately.
 
-### Роли напарника
+### Assistant roles
 
-Выберите роль над полем ввода. Она действует со следующего запроса и сохраняется для новых чатов и после перезапуска. При переключении переписка остаётся, временные разрешения чата сбрасываются. Во время выполнения запроса смена роли недоступна.
+Choose a role above the composer. It takes effect on the next request and persists across new chats and restarts. Switching roles preserves messages and resets temporary chat permissions. You cannot switch roles during a request.
 
-| Роль | Возможности |
+| Role | Capabilities |
 | --- | --- |
-| Чат | Три инструмента для чтения текущей вкладки, веб-поиска и загрузки страниц по URL. Подходит для экономии контекста. |
-| Исследователь | Возможности чата, чтение фреймов, проверка элементов и форм, снимок страницы при поддержке изображений. |
-| Редактор | Возможности исследователя, заполнение полей и редакторов, черновики постов и комментариев Smart-Lab. Отправка формы остаётся за пользователем. Сайт может автоматически сохранять изменения. |
-| Разработчик | Возможности исследователя, песочница JS, документация API, создание и запуск пользовательских инструментов. Доступ к странице из JS ограничен чтением. |
-| Агент | Все включённые инструменты, включая навигацию и действия в браузере. Выбран по умолчанию. |
+| Chat | Read the active tab, search the web and fetch a page by URL. Uses the least tool context. |
+| Researcher | Chat tools plus frame reading, element and form inspection, and screenshots for models with image support. |
+| Editor | Researcher tools plus field and editor input and Smart-Lab drafts. You submit forms yourself. Sites may autosave edits. |
+| Developer | Researcher tools plus the JS sandbox, API documentation and custom tool creation and execution. Page access from JS is read-only. |
+| Agent | All enabled tools, including navigation and browser actions. This is the default. |
 
-Каждая роль использует только инструменты, включённые в настройках. Наведите мышь на счётчик инструментов, чтобы увидеть их список. Команды и встроенные примеры учитывают текущую роль.
+Each role can use only tools enabled in Settings. Hover over the tool counter to see the list. Commands and built-in examples follow the selected role.
 
-В **Настройки → Роли напарника** выберите роль, измените её инструкции и сохраните настройки. **Сбросить промпт роли** возвращает исходный текст для выбранной роли. Изменение промпта не расширяет доступ к инструментам. Для переноса активной роли и её настроек выберите раздел **Роли, их промпты и инструменты** в экспорте.
+In the roles section of Settings, choose a role, edit its instructions and save. **Reset role prompt** restores that role’s original text. Editing a prompt cannot grant additional tools. To transfer the active role and its settings, include roles, prompts and tools in the export.
 
 ### Tool Router
 
-Нажмите название режима рядом со счётчиком инструментов или откройте **Настройки → Маршрутизация инструментов**. Выбор действует для локальных, облачных и WebGPU-моделей. Сначала применяются ограничения роли, настройки инструментов и поддержка изображений. Затем маршрутизатор выбирает, какие описания отправить модели.
+Click the mode next to the tool counter or open the tool routing section in Settings. Routing works with local servers, cloud providers and WebGPU. The extension first checks role restrictions, enabled tools and image support. The router then chooses which tool definitions to send to the model.
 
-| Режим | Как подключаются инструменты |
+| Mode | How tools become available |
 | --- | --- |
-| **Гибридный** (по умолчанию) | Локальные правила подбирают группы по запросу. Модель может дополнительно вызвать `load_tools`. |
-| **Tool Search** | Модель вызывает `search_tools` с запросом. Локальный поиск по названиям, описаниям и ключевым словам подключает до четырёх функций за вызов. |
-| **Группы** | Модель сама запрашивает одну или несколько групп через `load_tools`. |
-| **Автоматический** | Только локальные правила для русского и английского текста и точных имён инструментов. Если нужная функция не выбрана, уточните запрос или включите гибридный режим. |
-| **Минимум** | Только базовые функции. |
-| **Все** | Все разрешённые функции сразу. Подходит для моделей, которые плохо справляются с поэтапным вызовом инструментов. |
+| **Hybrid** (default) | Local rules select groups from the prompt. The model can request more with `load_tools`. |
+| **Tool Search** | The model calls `search_tools` with a query. Local search matches names, descriptions and keywords, adding up to four tools per call. |
+| **Groups** | The model requests one or more groups with `load_tools`. |
+| **Automatic** | Local rules match English and Russian text and exact tool names. If a tool is missing, clarify the prompt or switch to Hybrid. |
+| **Minimal** | Only the base tools. |
+| **All** | Send every allowed tool immediately. Useful for models that struggle with incremental tool discovery. |
 
-Базовые функции — `read_current_tab`, `web_search`, `web_fetch`. Отключённые в настройках функции исключаются. Если у роли нет дополнительных инструментов, служебные функции также исключаются. Например, в роли «Чат» доступны максимум три функции.
+The base tools are `read_current_tab`, `web_search` and `web_fetch`. Disabled tools are excluded. Roles with no additional tools also omit routing helpers, so Chat has at most three tools.
 
-Группы охватывают навигацию (`navigation`), анализ страниц и фреймов (`inspection`), формы (`forms`), редакторы (`editors`), Smart-Lab (`smartlab`), песочницу (`javascript`), создание инструментов (`development`) и пользовательские функции (`custom`). Формы и редакторы дополнительно подключают анализ страницы, а создание инструментов — песочницу, если они разрешены.
+Groups cover navigation (`navigation`), pages and frames (`inspection`), forms (`forms`), editors (`editors`), Smart-Lab (`smartlab`), the sandbox (`javascript`), tool creation (`development`) and user tools (`custom`). Forms and editors include inspection, and development includes the sandbox, subject to permissions.
 
-Запрос «Открой сайт и заполни форму» в гибридном режиме сразу подключает навигацию, анализ страниц и формы. Динамические вызовы только добавляют описания к следующему запросу модели. Каждый такой вызов расходует один шаг из лимита. Выполнение самих действий требует обычных разрешений. Локальный подбор не расходует шаги и не обращается к другой модели.
+In Hybrid mode, “Open the website and fill in the form” selects navigation, inspection and forms immediately. Dynamic loading adds definitions on the next model turn. Each routing call counts toward the tool limit. Actions still require approval. Local selection costs no calls and uses no additional model.
 
-Счётчик показывает число переданных функций и общее количество в каталоге, включая служебную функцию маршрутизации, если она используется. Наведите мышь для просмотра списка и активных групп. Опция **Показывать подключение в чате** управляет появлением свёрнутых записей маршрутизатора.
+The counter shows the number of tools sent and the catalog total, including the routing helper when present. Hover to see names and active groups. The routing display setting controls whether collapsed loading events appear in chat.
 
-По умолчанию набор сохраняется в чате. Это удобно для продолжения задачи, но со временем увеличивает запрос. Введите `/tools reset` для очистки набора без удаления переписки или отключите **Запоминать инструменты в этом чате**. Новый чат начинает с чистого набора. Прямые команды пользователя работают независимо от маршрутизации с учётом роли и включённых функций. Настройки маршрутизатора переносятся вместе с разделом **Роли, их промпты и инструменты**.
+By default, the chat remembers loaded tools. This helps with follow-up tasks but can increase request size. Use `/tools reset` to clear the set while keeping your messages, or disable tool retention for the chat. Each new chat starts fresh. Direct commands bypass routing and still respect the role and tool switches. Routing settings travel with the roles, prompts and tools export.
 
-### Экспорт и импорт настроек
+### Exporting and importing settings
 
-Сохраните изменения в настройках. Вверху окна нажмите **Экспорт настроек**, отметьте нужные разделы и выберите **Скачать JSON**. Можно перенести только промпты, только JS-инструменты или несколько разделов одним файлом.
+Save changes first. At the top of Settings click **Export settings**, select sections and choose **Download JSON**. You can transfer prompts alone, JS tools alone or several sections in one file.
 
-- **Коллекция промптов** включает собственные группы и запросы, правки и отключение встроенных примеров.
-- **Свои JS-инструменты** включают код, описание, параметры, тестовый пример и тайм-аут.
-- Отдельно можно перенести оформление и язык, подключение к модели и параметры генерации, профили WebGPU, настройки Vision, автосохранения, сжатия, защиты от повторов, Web Search и Web Fetch, выбор встроенных функций и автоматизации.
+- **Prompt collection** includes custom groups and prompts, edits to built-in examples and disabled examples.
+- **Custom JS tools** includes code, descriptions, parameters, test arguments and timeouts.
+- Other sections cover appearance, language, model connections, generation settings, WebGPU profiles, Vision, autosave, compaction, loop protection, Web Search, Web Fetch, built-in tools and automation.
 
-Для восстановления нажмите **Импорт настроек**, откройте JSON (до 32 МиБ), проверьте содержимое и отметьте разделы. Адрес модели и выбор встроенных инструментов при импорте по умолчанию не отмечены. В режиме **Объединить** изменения промптов сопоставляются по идентификаторам, инструменты по именам. При совпадении сохраняются местные правки. **Заменить** полностью заменяет выбранные коллекции или список инструментов. Остальные отмеченные разделы заменяются в обоих режимах. Перед применением расширение запрашивает подтверждение и инициирует скачивание резервной копии сохранённых настроек.
+Choose **Import settings**, open a JSON file up to 32 MiB, review the preview and select sections. The model endpoint and built-in tool selection start unchecked. **Merge** matches prompts by ID and tools by name, keeping local edits on conflicts. **Replace** overwrites selected collections or the tool list. Both modes replace other selected sections. The extension asks for confirmation and starts downloading a backup of saved settings before applying changes.
 
-Файл не содержит истории чатов, вложений, ключей из поля API, разрешений Chrome, доверенных доменов, файлов моделей и кеша. Содержимое файла не шифруется. Проверьте адреса, код, примеры и тексты промптов на наличие личных данных перед передачей файла.
+Exports exclude chats, attachments, API key fields, Chrome permissions, trusted domains, model files and caches. **The file is unencrypted.** Check URLs, code, examples and prompts for private information before sharing.
 
-Новые и заменённые JS-инструменты импортируются выключенными, без доступа к сети и странице. Их синтаксис проверяется без запуска. После проверки кода включите нужные функции вручную. Импорт выбора встроенных функций выключает сеть песочницы и очищает доверенные домены. При переносе настроек модели или встроенных функций сбрасываются сохранённые в расширении разрешения на чтение страниц. На новом устройстве потребуется заново указать API-ключ и выбрать локальные файлы моделей.
+New and replaced JS tools arrive disabled with network and page access off. The extension checks syntax without running the code. Review the code before enabling each tool. Importing built-in tool choices disables sandbox networking and clears trusted domains. Importing model settings or built-in tool choices resets stored page-reading grants. On a new device, enter your API key and reselect local model files.
 
-### Browser WebGPU · wllama
+### Browser WebGPU with wllama
 
-1. Выберите **Настройки → Подключение → Browser WebGPU · wllama**. Для этого режима сервер модели, API-ключ и настройка CORS не нужны. Нажмите «Проверить WebGPU». Требуется аппаратный адаптер с поддержкой shader-f16. Для диагностики откройте `chrome://gpu`.
-2. Выберите модель и источник. Для **Hugging Face** при первом сохранении разрешите доступ к хостам загрузки. При первой загрузке расширение скачает веса в хранилище своего профиля. Кеш терминала и расширения раздельный. Браузер может очистить его при нехватке места. Для **локального файла** укажите соответствующий GGUF или Tarkh. Проверяются точный размер и сигнатура. После закрытия панели или перезагрузки расширения файл нужно выбрать заново.
-3. Проверьте оценку VRAM с учётом длины контекста и KV-кеша. Она приблизительная, доступную память приложение не измеряет. Для уменьшения потребления попробуйте 8K или 16K. Thinking и лимит вывода сохраняются для каждой модели. Пустое поле вывода включает Auto. Для MiniCPM5 по умолчанию используются контекст 64K и лимит 8 192 токена.
-4. Нажмите **Сохранить и загрузить**. Над полем ввода появится индикатор. При скачивании видны проценты и объём файлов. Затем расширение загружает модель в видеопамять и выполняет прогрев. Дождитесь сообщения «Модель готова». Кнопка **Только сохранить** откладывает загрузку до первого запроса. Ответ появится после окончания генерации. Красный квадрат останавливает работу и освобождает воркер. Чтобы освободить видеопамять после ответа, нажмите «Выгрузить» или закройте панель. Удаление кеша выполняется отдельно.
+1. Choose **Settings → Connection → Browser WebGPU · wllama**. This mode needs no model server, API key or CORS setup. Click **Check WebGPU**. A hardware adapter with `shader-f16` support is required. Check `chrome://gpu` for diagnostics.
+2. Select a model and source. For **Hugging Face**, allow the download hosts on the first save. The extension downloads weights into its own browser profile storage, separate from the terminal cache. The browser may evict them when storage runs low. For a **local file**, choose the matching GGUF or Tarkh file. The extension checks its exact size and signature. Reselect it after closing the panel or reloading the extension.
+3. Check the VRAM estimate for your context length and KV cache. The extension cannot measure available memory. Try 8K or 16K to reduce usage. Thinking and output limits are saved per model. Leave the output field blank for Auto. MiniCPM5 defaults to a 64K context and 8,192 output tokens.
+4. Click **Save and load**. A progress indicator above the composer shows percentages and file sizes. The extension loads the model into GPU memory and warms it up. Wait for **Model ready**. **Save only** defers loading until the first request. The answer appears when generation finishes. The red square stops the worker and releases it. After a response, click **Unload** or close the panel to release VRAM. Clearing the disk cache is a separate action.
 
-| Модель | Автоматический формат KV |
+| Model | Automatic KV format |
 | --- | --- |
-| MiniCPM5 Q4_K_M и IQ3_XS | Q8_0 |
-| Tarkh v2 и v2-L | Q8_0 |
-| Gemma 4 E2B и E4B | FP16 |
+| MiniCPM5 Q4_K_M and IQ3_XS | Q8_0 |
+| Tarkh v2 and v2-L | Q8_0 |
+| Gemma 4 E2B and E4B | FP16 |
 | Neutrino 2 | Q8_0 |
 | Nanbeige4.3 Q6_K | Q4_0 |
 
-После каждого вызова WebGPU-модели под полем ввода появляется статистика, например `pp 245,0 t/s   tg 18,4 t/s   cache 92%`.
+After each WebGPU call, the panel shows statistics such as `pp 245.0 t/s   tg 18.4 t/s   cache 92%` below the composer.
 
-- **pp** показывает скорость обработки новых входных токенов, **tg** — скорость генерации ответа. Обе скорости измеряются в токенах в секунду.
-- Наведите мышь на **tg**, чтобы увидеть GPU, режим выполнения, загруженную модель, размер контекста и фактический формат KV-кеша. Chrome может сообщить только производителя и архитектуру GPU.
-- **cache** показывает долю входных токенов, повторно использованных из KV-кеша. Наведите мышь на показатель, чтобы увидеть количество токенов из кеша и общее число входных токенов. При включённом Vision движок также может повторно использовать совпадающее начало запроса с изображениями.
-- Показатели относятся к последнему вызову модели, включая промежуточные вызовы для инструментов. Прочерк означает отсутствие данных.
+- **pp** measures new input tokens processed per second. **tg** measures output tokens generated per second.
+- Hover over **tg** to see the GPU, execution mode, model, context size and actual KV format. Chrome may report only the vendor and GPU architecture.
+- **cache** is the fraction of input tokens reused from the KV cache. Hover for cached and total token counts. With Vision enabled, the engine can also reuse matching prompt prefixes containing images.
+- The figures cover the latest model call, including intermediate tool steps. A dash means no data is available.
 
-Для Gemma 4 E2B (3,11 ГБ) используйте модуль Vision из репозитория E2B (0,99 ГБ). Рейтинг E2B предварительный. В Dude Mumblekin доступны текст, шесть основных функций, дополнительные функции автоматизации и включённые пользовательские инструменты. Для Gemma 4 E2B, E4B и Neutrino 2 можно включить Vision. При локальной генерации содержимое чата обрабатывает браузер. Поиск и WebFetch по-прежнему обращаются к внешним сайтам после подтверждения.
+Use the E2B Vision module (0.99 GB) from the E2B repository with Gemma 4 E2B (3.11 GB). Its rating is preliminary. The assistant supports text, six core tools, optional automation and enabled custom tools. Vision is available for Gemma 4 E2B, E4B and Neutrino 2. Local generation processes chat content inside the browser. Search and Web Fetch still contact external sites with your approval.
 
 ### Maya
 
-Maya может разрешить получение списка моделей, но отклонить POST с HTTP 403. В активном профиле Maya добавьте в массив `cors_origins` адрес расширения, сохранив другие доверенные адреса. Пример для локальной версии и GitHub Pages терминала приведён ниже.
+Maya may list models successfully but reject POST requests with HTTP 403. Add the extension origin to `cors_origins` in the active Maya profile, keeping your other trusted origins. This example includes the local extension and the terminal’s GitHub Pages site.
 
 ```json
 {
@@ -127,208 +131,208 @@ Maya может разрешить получение списка моделе�
 }
 ```
 
-Перезапустите Maya с этим профилем. Сверить Origin можно в настройках расширения. Стабильный ID распакованной версии задаёт публичный ключ в манифесте. Если ID изменится, обновите список на сервере. Разрешение Chrome на доступ к хосту не отменяет проверок самого сервера.
+Restart Maya with this profile. Check the origin in extension settings. The public key in the manifest gives the unpacked extension a stable ID. If the ID changes, update the server list. Chrome host permission does not override the server’s own checks.
 
-## Повтор и редактирование сообщений
+## Retrying and editing messages
 
-У отправленного вопроса нажмите круговую стрелку для повтора или карандаш для редактирования прямо в чате. Нажмите «Отправить» или выбранную клавишу отправки. Esc и «Отмена» закрывают редактор без изменений. Исходные изображения прикладываются повторно. Черновик в нижнем поле остаётся на месте.
+Click the circular arrow on a sent message to retry, or the pencil to edit it in place. Press **Send** or your chosen send shortcut. Esc and **Cancel** discard edits. Original images are attached again. The draft at the bottom stays untouched.
 
-Если после запроса есть сообщения или результаты инструментов, расширение попросит подтвердить их удаление. Новая версия заменяет исходный запрос в этом же чате. Для повтора используются текущая модель и текущая вкладка. Выполненные на сайтах действия сохраняются.
+If later messages or tool results exist, confirm their removal first. The revised message replaces the original in the same chat. A retry uses the current model and active tab. Actions already performed on websites remain in effect.
 
-Так же можно повторять прямые команды `/search`, `/fetch`, `/tables`, `/tab` и `/js`. У старых записей `/js` код и результат хранились вместе, поэтому повтор доступен для новых записей. Служебные команды `/compress` и `/reasoning` в чат не записываются.
+You can also repeat `/search`, `/fetch`, `/tables`, `/tab` and `/js`. Older `/js` entries combined code and output, so only newer entries can be retried. The utility commands `/compress` and `/reasoning` are omitted from chat history.
 
-## Большие вставки текста
+## Large text pastes
 
-При вставке из буфера обмена от 1 000 символов или 15 строк над полем ввода появляется компактная карточка. Нажмите на неё, чтобы прочитать фрагмент, и ещё раз, чтобы свернуть. Крестик в правом верхнем углу удаляет только эту вставку. Можно добавить несколько фрагментов.
+Paste at least 1,000 characters or 15 lines to create a compact card above the composer. Click to expand or collapse it. The × in the top-right corner removes only that paste. You can attach several.
 
-Вставки учитываются в счётчике контекста целиком. При отправке текст попадает в сообщение на месте вставки. Карточки действуют только при подготовке запроса. В истории и экспорте остаётся полный текст.
+The context meter counts each paste in full. When sent, the text appears at its insertion point. Cards exist only while composing. History and exports contain the full text.
 
-## Изображения и снимки экрана
+## Images and screenshots
 
-Вставьте картинку в поле запроса через Ctrl+V, перетащите файл в панель или нажмите «+». Можно приложить до четырёх PNG, JPEG или WebP по 12 МиБ каждый. Длинная сторона уменьшается до 1600 пикселей, прозрачный фон становится белым. Крестик убирает вложение. Если отправить только картинки, напарник получит просьбу их описать.
+Paste with Ctrl+V, drag a file onto the panel or click **+**. Attach up to four PNG, JPEG or WebP images, each up to 12 MiB. The extension scales the long edge down to at most 1,600 pixels and replaces transparency with white. Click × to remove an image. Sending images alone asks the assistant to describe them.
 
-Кнопка камеры делает снимок видимой части страницы. При необходимости нажмите значок расширения на этой вкладке для доступа. Выделите область мышью или оставьте весь кадр. Проверьте, что в кадре нет личных данных, и нажмите «Добавить».
+The camera captures the visible page area. If needed, click the extension icon on the tab to grant access. Drag to crop or keep the full frame. Check for private information before clicking **Add**.
 
-- Для серверной модели нажмите «Загрузить модели» и сохраните настройки. Расширение проверяет сведения о входных форматах. Если сервер их не передаёт, подтвердите «Модель принимает изображения (Vision)» вручную, только если вы уверены в поддержке. Выбор сохраняется отдельно для адреса API и имени модели. При явном запрете сервера включить Vision нельзя.
-- В Browser WebGPU у Gemma 4 E2B, E4B и Neutrino 2 включите Vision. При источнике Hugging Face дополнительный модуль mmproj загружается вместе с моделью. Для локального запуска выберите оба файла. Ссылка на подходящий модуль находится под флажком Vision.
-- Поддержка проверяется при добавлении и перед отправкой. Картинки передаются выбранной модели в рамках текущего запроса, включая шаги с инструментами. Для повторного анализа в другом сообщении прикрепите их снова. В обычных чатах копии сохраняются в IndexedDB. Экспорт Markdown включает их как встроенные данные. Оценка контекста ориентировочная, по 1024 токена на изображение.
+- For server models, click **Load models** and save. The extension checks input format metadata. If the server omits it, enable Vision manually only if you know the model accepts images. The choice is stored per API address and model name. Explicit server restrictions cannot be overridden.
+- For Browser WebGPU, enable Vision on Gemma 4 E2B, E4B or Neutrino 2. Hugging Face downloads the matching `mmproj` with the model. For local inference from disk, select both files. The Vision checkbox has a link to the matching module.
+- The extension checks image support on attachment and again before sending. Images go to the selected model for the current request, including tool steps. Attach them again for analysis in another message. Regular chats keep copies in IndexedDB. Markdown exports embed the image data. Context estimates allow roughly 1,024 tokens per image.
 
-## Команды и расход контекста
+## Commands and context usage
 
-Введите `/` в начале сообщения. Список сужается по мере ввода. Выберите команду мышью или стрелками ↑ и ↓. Tab дополняет ввод, выбранная клавиша отправки (Ctrl+Enter или Enter) подтверждает выбор или отправляет команду с аргументами, Esc закрывает меню.
+Type `/` at the beginning of a message. The menu filters as you type. Select with the mouse or ↑ and ↓. Tab completes the command, your send shortcut confirms a selection or runs a command with arguments, and Esc closes the menu.
 
-| Команда | Действие |
+| Command | Action |
 | --- | --- |
-| `/compress` | Сжать старую часть диалога с помощью модели. |
-| `/reasoning` | Выбрать и сохранить уровень рассуждений. Для Browser WebGPU доступны `on` и `off`, для сервера — уровни из настроек и `default`. |
-| `/tools reset` | Сбросить подключённые инструменты текущего чата без запроса к модели. |
-| `/tab` | Показать текст активной вкладки. |
-| `/search запрос` | Найти ссылки через выбранный поисковик. |
-| `/fetch https://example.com/` | Прочитать текст страницы. |
-| `/tables https://example.com/` | Извлечь таблицы из HTML. |
-| `/js return 6 * 7` | Выполнить код в песочнице. |
+| `/compress` | Ask the model to summarize older messages. |
+| `/reasoning` | Choose and save a reasoning level. Browser WebGPU accepts `on` and `off`. Servers use the configured levels and `default`. |
+| `/tools reset` | Clear the chat’s loaded tools without calling the model. |
+| `/tab` | Show text from the active tab. |
+| `/search query` | Find links with the selected search engine. |
+| `/fetch https://example.com/` | Read page text. |
+| `/tables https://example.com/` | Extract tables from HTML. |
+| `/js return 6 * 7` | Run code in the sandbox. |
 
-Команды инструментов доступны, когда соответствующий инструмент включён. Они выполняются напрямую с обычными подтверждениями. Модель не получает результат. Для вкладки, поиска и веб-страниц в истории остаётся сама команда без текста предпросмотра. Для JavaScript сохраняются код и вывод.
+Direct tool commands require the corresponding tool to be enabled. They use the usual approvals and return results directly to you. The model does not receive those results. For tabs, searches and pages, history keeps the command without preview text. For JavaScript it stores code and output.
 
-Над полем ввода видны занятые токены, размер окна и процент заполнения. После ответа показывается расход последнего запроса вместе с ответом по данным модели. Знак `≈` обозначает оценку во время набора, генерации или при отсутствии статистики. При вводе следующего вопроса расчёт учитывает передаваемую историю, резюме, системные инструкции, описания инструментов и черновик. Временные результаты инструментов предыдущего запроса в него не входят.
+Above the composer, the meter shows tokens used, window size and percentage used. After a response it shows model-reported usage for the latest request and answer. `≈` marks estimates while typing, during generation or when statistics are unavailable. For the next question, the estimate counts outgoing history, summary, system instructions, tool definitions and draft. It excludes temporary tool results from the previous request.
 
-## Инструменты
+## Tools
 
-| Функция | Пример |
+| Function | Example prompt |
 | --- | --- |
-| `read_current_tab` | «Прочитай открытую статью и выпиши спорные утверждения». |
-| `web_search` | «Найди документацию Chrome Side Panel API и укажи источники». |
-| `web_fetch` | «Прочитай https://example.com/ и объясни назначение сайта». |
-| `run_javascript` | «Выполни в песочнице JS расчёт медианы для 14, 21, 5, 7 и 42». |
-| `read_js_howto` | «Посмотри в HowTo, как передавать аргументы в свои JS-инструменты». |
-| `draft_js_tool` | «Создай инструмент для подсчёта частоты слов в тексте». |
+| `read_current_tab` | “Read the open article and list the claims worth questioning.” |
+| `web_search` | “Find the Chrome Side Panel API documentation and cite your sources.” |
+| `web_fetch` | “Read https://example.com/ and explain what the site is for.” |
+| `run_javascript` | “Calculate the median of 14, 21, 5, 7 and 42 in the JS sandbox.” |
+| `read_js_howto` | “Check the HowTo for ways to pass arguments to custom JS tools.” |
+| `draft_js_tool` | “Create a tool that counts word frequencies in text.” |
 
-### Разрешения чата
+### Chat permissions
 
-- **Разрешить один раз** подтверждает только текущий вызов. **Разрешить все такие в чате** запоминает выбор для конкретной операции. Над кнопкой указано, на что действует разрешение.
-- Для веб-поиска и Web Fetch разрешение привязано к адресу сайта (протокол, хост и порт). Поиск DuckDuckGo по HTTP API и поиск через вкладку используют разные хосты. Прямые команды и запросы модели подтверждаются отдельно.
-- Для чтения вкладок учитывается сайт, для чтения фреймов также их источник. Заполнение текстовых полей, выбор пункта списка, прокрутку и подготовку нового черновика Smart-Lab в пустом редакторе можно разрешить до смены документа. Повторный вызов может использовать другие значения.
-- Разрешения чата сбрасываются при смене чата, сохранении настроек и закрытии панели. Для ручного сброса откройте **Настройки → Инструменты → Сбросить разрешения чата**. Постоянные разрешения Chrome и сохранённые разрешения чтения для сайта сбрасываются отдельно.
+- **Allow once** approves the current call. A chat-wide approval remembers the decision for the operation described above the button.
+- Search and Web Fetch approvals are scoped to the origin (protocol, host and port). DuckDuckGo HTTP and tab search use different hosts. Direct commands and model calls require separate approvals.
+- Tab reading grants apply to a site. Frame reading also checks the frame origin. You can allow text entry, list selection, scrolling and new Smart-Lab drafts in empty editors until the document changes. Subsequent calls may use different values.
+- Switching chats, saving settings or closing the panel resets chat permissions. To clear them manually, use **Settings → Tools → Reset chat permissions**. Chrome site permissions and persistent site reading grants are managed separately.
 
-Модель выбирает инструмент. Чтение встроенной справки и подготовка черновика выполняются локально без подтверждения. Для остальных действий проверьте текст, поисковую фразу или URL в диалоге. Отказ прерывает запрос. Chrome может дополнительно запросить и сохранить разрешение на хост. Его можно отозвать в настройках расширения. В разделе «Инструменты» функции отключаются по отдельности.
+The model selects a tool. Reading the built-in guide and preparing a JS tool draft happen locally without confirmation. For other actions, review the text, query or URL in the dialog. Denying a request stops it. Chrome may separately request and remember host access. Revoke it in the extension’s browser settings. Switch individual tools off in **Tools**.
 
-- **Вкладка.** Если вручную сменили страницу во время выполнения задачи, заново вызовите расширение и отправьте запрос. После подтверждённых переходов через инструменты агент продолжает задачу сам. Читается основной документ без фреймов, полей форм и редактируемых зон. Текст может включать личные данные, находящиеся вне полей ввода. Проверяйте предпросмотр. Снимок ограничен 500 000 символов, фрагмент — 12 000. Служебные страницы Chrome и магазин расширений недоступны.
-- **Поиск.** Выберите поисковик в разделе **Настройки → Web Search & Web Fetch**. Выбор общий для `web_search` и `/search`. При ошибке инструмента в чате доступна ссылка для ручного поиска.
-- **WebFetch.** Принимает HTTPS-ссылку из текущего вопроса или выдачи поиска в этом запросе. Читает до 2 МиБ HTML или текста без cookies, выполнения скриптов и переходов по редиректам. PDF, авторизованные страницы и сайты с клиентским рендерингом могут оказаться недоступны. Прямые IP-адреса, локальные имена и хост модели запрещены. Проверка имени не гарантирует, что DNS не направит запрос во внутреннюю сеть. Подтверждайте только доверенные адреса.
+- **Active tab.** If you navigate manually during a task, click the extension icon again and resend the request. After approved tool navigation, the agent continues automatically. Reading captures the main document and excludes frames, form fields and editable areas. Other visible text may still contain personal information. Review the preview. Snapshots are limited to 500,000 characters, with up to 12,000 per excerpt. Chrome internal pages and the Chrome Web Store are inaccessible.
+- **Search.** Choose the engine in **Settings → Web Search & Web Fetch**. Both `web_search` and `/search` use this choice. A failed search tool call offers a manual search link in chat.
+- **Web Fetch.** Supply an HTTPS URL from the current question or a search result from this request. The tool reads up to 2 MiB of HTML or text without cookies, JavaScript execution or redirects. PDFs, authenticated pages and client-rendered sites may be unavailable. Direct IP addresses, local names and the model host are blocked. A permitted hostname could still resolve to an internal address. Approve only trusted destinations.
 
-### Поиск и ручная проверка
+### Search and manual verification
 
-| Режим | Как работает |
+| Option | Behavior |
 | --- | --- |
-| DuckDuckGo · авто (по умолчанию) | Запрашивает HTML без cookies. При HTTP 202 или форме проверки предлагает открыть тот же запрос во вкладке DuckDuckGo. До смены чата, сохранения настроек или перезагрузки панели следующие запросы сразу предлагают вкладку. |
-| DuckDuckGo · HTTP | Использует только запрос без cookies. При проверке останавливается. |
-| DuckDuckGo · вкладка | Сразу открывает обычную выдачу DuckDuckGo во временной вкладке. |
-| Google · вкладка | Открывает поиск Google во временной вкладке. |
-| Яндекс · вкладка | Открывает выдачу на `ya.ru`. При проверке дождитесь возврата к исходному запросу. |
-| Bing · вкладка | Открывает `www.bing.com`. Из ссылок Bing с закодированным адресом извлекается прямой URL. |
-| Brave Search · вкладка | Открывает `search.brave.com`. При ограничении частоты запросов попробуйте позже. |
+| DuckDuckGo · auto (default) | Request HTML without cookies. On HTTP 202 or a verification form, offer the same query in a DuckDuckGo tab. Further queries offer a tab immediately until you switch chats, save settings or reload the panel. |
+| DuckDuckGo · HTTP | Use a cookie-free request only. Stop if verification is required. |
+| DuckDuckGo · tab | Open the regular DuckDuckGo results in a temporary tab. |
+| Google · tab | Open Google Search in a temporary tab. |
+| Yandex · tab | Open results on `ya.ru`. After verification, wait for the original query to return. |
+| Bing · tab | Open `www.bing.com` and extract direct URLs from encoded Bing links. |
+| Brave Search · tab | Open `search.brave.com`. Try again later if rate-limited. |
 
-За один вызов используется один выбранный поисковик. Чтобы проверить выбор без запроса к модели, сохраните настройки и введите в чате `/search Mozilla Firefox`. Фильтры периода, языка, региона и SafeSearch зависят от поисковика и могут быть проигнорированы.
+Each call uses a single engine. To test it without calling a model, save settings and enter `/search Mozilla Firefox`. Engines may ignore time, language, region and SafeSearch filters.
 
-Перед открытием вкладки подтвердите адрес и поисковую фразу. Вкладка использует текущий профиль Chrome, включая cookies. Запрос может сохраниться в истории браузера и аккаунта поисковика. Другой поисковик автоматически не подключается.
+Review the address and query before opening the tab. It uses the current Chrome profile, including cookies. The query may appear in browser history and your search account. The extension never switches to another engine automatically.
 
-При обнаружении CAPTCHA расширение показывает вкладку и ждёт до трёх минут. Пройдите проверку вручную и оставьте запрос без изменений. После появления выдачи расширение заберёт заголовки, ссылки и краткие описания, закроет временную вкладку и продолжит работу. Красный квадрат останавливает ожидание. Если поисковик изменил разметку или перенаправил на другой домен, автоматическое чтение может не сработать. Тогда можно открыть результаты вручную и использовать `/tab`.
+If a CAPTCHA appears, the extension brings the tab forward and waits up to three minutes. Complete verification manually and leave the query unchanged. Once results appear, the extension extracts titles, links and snippets, closes the temporary tab and resumes. Click the red square to stop waiting. If a layout change or cross-domain redirect prevents extraction, open the results yourself and use `/tab`.
 
-## Автоматизация браузера
+## Browser automation
 
-Нажмите значок расширения на нужной веб-странице. В **Настройки → Автоматизация браузера** включите нужные функции и сохраните настройки. Изначально выключены все инструменты автоматизации. В новом чате появятся примеры для включённых функций.
+Click the extension icon on the target page. Under **Settings → Browser Automation**, enable the required functions and save. Automation tools start disabled. New chats show examples for enabled functions.
 
-Для первого запуска включите `inspect_page`, `get_frames`, `inspect_frame`, `get_editor` и `set_editor_content`. Попробуйте попросить напарника следующее.
+Start with `inspect_page`, `get_frames`, `inspect_frame`, `get_editor` and `set_editor_content`. Try this prompt.
 
-> Найди редактор поста на текущей странице, проверь вложенные фреймы. Вставь черновик с заголовком, списком и ссылкой. На этом форуме используется BBCode. Остановись перед публикацией.
+> Find the post editor on this page and check nested frames. Insert a draft with a heading, list and link. This forum uses BBCode. Stop before publishing.
 
-### Навигация в рамках одного запроса
+### Navigation within a single request
 
-Включите **Настройки → Автоматизация браузера → open_tab**. В разделе **Инструменты** оставьте включённым `read_current_tab`. Попробуйте новый пример в группе «Автоматизация браузера».
+Enable **Settings → Browser Automation → open_tab**. Leave `read_current_tab` enabled in **Tools**. Try the example in the browser automation group.
 
-> Открой Smart-Lab и прочитай последние новости. Отдели новости от мнений авторов блогов.
+> Open Smart-Lab and read the latest news. Separate news reports from bloggers’ opinions.
 
-Для обзора нескольких статей включите также `inspect_page`, `navigate_page` и `go_back`. Например, попросите найти на открытой странице ссылки на две статьи, перейти к ним по очереди, прочитать и сравнить. При каждом переходе проверьте адрес. После открытия сайта Chrome может запросить доступ к его содержимому. Если изменился домен, расширение отдельно запросит доступ к конечному адресу.
+For multiple articles, also enable `inspect_page`, `navigate_page` and `go_back`. Ask the assistant to find two article links on the page, open each in turn, read them and compare them. Check the URL at each step. Chrome may request access to the site after opening it. If the domain changes, the extension asks separately for the final destination.
 
-Открытие, переходы и переключение вкладок включают ожидание загрузки до 30 секунд. Прежний снимок текста и идентификаторы элементов после перехода сбрасываются. Если страница подгружает элементы позже, используйте `wait_for_element`. Обычный клик по ссылке или ручное переключение не заменяют управляемую навигацию.
+Opening, navigating and switching tabs includes a wait of up to 30 seconds for loading. Navigation clears the previous text snapshot and element IDs. Use `wait_for_element` for controls that appear later. Use the navigation tools to keep the agent in sync when changing pages or tabs.
 
-### Пост в блог Smart-Lab
+### Smart-Lab blog posts
 
-На [странице нового поста](https://smart-lab.ru/topic/add/) выберите классический редактор. Включите `smartlab_post` в разделе автоматизации. В новом чате выберите «Подготовь пост в блог Smart-Lab». Перед вставкой проверьте параметры и текст.
+Choose the classic editor on the [new post page](https://smart-lab.ru/topic/add/). Enable `smartlab_post` under Browser Automation. In a new chat, select **Draft a Smart-Lab blog post**. Check the fields and text before insertion.
 
-Обязательны `title` и `content`. Поддерживаются `format` markdown, html и text. Необязательные `blog` и `comments` должны точно совпадать с подписями в списках. Для `tags` передайте массив из 1–7 уникальных тегов, для `hide_from_main` — логическое значение. Пропущенные поля остаются без изменений. Проверьте доступность тегов на сайте. По умолчанию `mode: "empty"` защищает заполненный черновик, `replace` допускает его замену. Инструмент не принимает правила, не запускает предпросмотр и не публикует запись.
+Supply `title` and `content`. The `format` can be `markdown`, `html` or `text`. Optional `blog` and `comments` must match the dropdown labels exactly. Pass an array of 1–7 unique `tags` and a boolean for `hide_from_main`. Omitted fields stay unchanged. Check that the site accepts the tags. The default `mode: "empty"` protects existing drafts. Use `replace` to allow replacement. The tool leaves rule acceptance, preview and publication to you.
 
-### Комментарии на Smart-Lab
+### Smart-Lab comments
 
-Войдите на Smart-Lab, откройте статью и редактор нового комментария. Нажмите значок расширения. В разделе автоматизации включите `smartlab_comment`. Для примера **Подготовь комментарий на Smart-Lab** нужен также `read_current_tab`. Можно попросить вставить готовый текст без чтения страницы.
+Sign in, open an article and its new comment editor, then click the extension icon. Enable `smartlab_comment` under Browser Automation. The **Draft a comment on Smart-Lab** example also needs `read_current_tab`. You can ask the assistant to insert text you supply without reading the article.
 
-Инструмент принимает `content`, формат `format` (markdown по умолчанию, html или text) и режим `mode`. Вариант `empty` заполняет только пустой редактор. Явно попросите добавить текст в конец (`append`) или заменить черновик (`replace`), если редактор уже заполнен. После подтверждения расширение обращается к TinyMCE в родительской странице, синхронизирует поле `form_comment_text` и сверяет текст. Проверьте разметку и адресата на странице. Публикация остаётся за вами.
+The tool accepts `content`, `format` (`markdown` by default, `html` or `text`) and `mode`. The `empty` mode fills only a blank editor. For existing drafts, explicitly request `append` or `replace`. Once approved, the extension calls TinyMCE in the parent page, synchronizes `form_comment_text` and verifies the text. Check the formatting and intended recipient before publishing manually.
 
-### Инструменты
+### Automation tools
 
-| Задача | Функции |
+| Task | Functions |
 | --- | --- |
-| Структура вкладки | `get_frames` показывает ID, родителя и источник фреймов. `inspect_frame` и `read_frame` принимают числовой `frame`. ID основного документа — 0. |
-| Поля и редакторы | `inspect_page`, `get_forms`, `get_element`, `get_editor`. Доступны открытые Shadow DOM. Для списков `limit` задаёт число элементов (максимум 80). В `read_current_tab` и `read_frame` это число символов (1–12 000). Чтобы продолжить, передайте полученный `nextOffset` в параметр `offset`. Значение `null` означает конец. |
-| Ожидание и прокрутка | `wait_for_element` ищет по подписи, `wait_for_frame` — по ID или источнику. Ожидание до 5 секунд. `scroll_to` показывает элемент. |
-| Формы | `fill_field`, `fill_form` (до 20 полей по очереди), `select_option`, `set_checkbox` для флажков и радиокнопок. Для заполнения однотипных полей можно выдать разрешение в текущем документе. При отмене уже внесённые изменения сохраняются. |
-| Разметка | `set_editor_content` заменяет содержимое редактора. Исходный формат `format` по умолчанию markdown. Для текстового поля можно выбрать `target` из markdown, html, text, bbcode. Для визуальных редакторов используется очищенный HTML. |
-| Действия | `click_element`, `submit_form`. |
-| Новая вкладка | `open_tab({url})` открывает HTTPS-адрес в новой активной вкладке текущего окна и возвращает её `tabId`. |
-| Текущая вкладка | `navigate_page({url})` открывает HTTPS-адрес. `go_back()` возвращает на одну страницу назад. |
-| Загрузка | `wait_for_page({timeout_ms})` ждёт завершения загрузки и обновляет снимок при следующем чтении. Тайм-аут от 500 до 60 000 мс, по умолчанию 30 000. |
-| Список и переключение | `list_tabs()` показывает веб-вкладки текущего окна, их номера, сайты и доступные заголовки. Список передаётся модели после подтверждения. `switch_tab({tabId})` активирует вкладку из списка или открытую напарником. |
-| Закрытие | `close_tab({tabId})` закрывает только вкладку, созданную через `open_tab` в текущем сеансе чата. При закрытии активной вкладки возвращает на исходную. После восстановления чата из истории право на закрытие не восстанавливается. |
-| Снимок | `capture_page` доступен только при включённом Vision. Перед передачей снимка видимой части вкладки проверьте предпросмотр. Снимок используется в текущем запросе. |
+| Tab structure | `get_frames` lists frame IDs, parents and origins. `inspect_frame` and `read_frame` take a numeric `frame`. The main document has ID 0. |
+| Fields and editors | `inspect_page`, `get_forms`, `get_element` and `get_editor` support open shadow roots. For lists, `limit` counts elements (up to 80). For `read_current_tab` and `read_frame` it counts characters (1–12,000). Pass `nextOffset` as `offset` to continue. A value of `null` means the end. |
+| Waiting and scrolling | `wait_for_element` searches by label, `wait_for_frame` by ID or origin. Both wait up to five seconds. `scroll_to` brings an element into view. |
+| Forms | `fill_field`, `fill_form` (up to 20 fields in sequence), `select_option` and `set_checkbox` for checkboxes or radio buttons. You can approve similar field edits for this document. Cancellation leaves previous edits in place. |
+| Formatting | `set_editor_content` replaces the editor contents. Source `format` defaults to Markdown. Text fields accept `markdown`, `html`, `text` or `bbcode` as the `target`. Rich text editors receive sanitized HTML. |
+| Actions | `click_element` and `submit_form`. |
+| New tab | `open_tab({url})` opens an HTTPS address in a new active tab in the current window and returns its `tabId`. |
+| Current tab | `navigate_page({url})` opens an HTTPS address. `go_back()` goes back one page. |
+| Loading | `wait_for_page({timeout_ms})` waits for loading to finish and refreshes the snapshot on the next read. The timeout ranges from 500 to 60,000 ms and defaults to 30,000. |
+| Listing and switching | `list_tabs()` shows web tabs in the current window, IDs, sites and available titles. The model receives the list after approval. `switch_tab({tabId})` activates a listed tab or one opened by the assistant. |
+| Closing | `close_tab({tabId})` closes only tabs created by `open_tab` in the current chat session. Closing the active tab returns to the original. Restoring a chat from history does not restore permission to close tabs. |
+| Screenshots | `capture_page` requires Vision. Review the visible area before sharing it. The screenshot is used for this request. |
 
-### Ограничения и подтверждения
+### Limits and confirmations
 
-- Для чтения можно выбрать предпочтительный вариант подтверждения. Для постоянного доступа выберите режим «Запоминать для сайта и модели», затем нажмите «Запомнить для сайта и модели» в диалоге конкретного инструмента. Первый доступ к каждому методу подтверждается отдельно. Кнопка сброса удаляет запомненные разрешения на чтение. Разрешения Chrome на доступ к сайтам управляются отдельно.
-- Клики, флажки, снимки, переходы, отправка форм и замена содержимого редактора требуют подтверждения каждый раз. Даже изменение поля может запустить автосохранение. Клик по кнопке может сразу опубликовать сообщение. Проверьте сайт, кнопку и текст, прежде чем разрешать действие. Запрос отправки формы не гарантирует, что сайт принял данные.
-- При обнаружении элементов значения текстовых полей не читаются. Парольные, скрытые и файловые поля исключены. На снимках и в видимом тексте могут остаться личные данные. Для конфиденциальных страниц оставьте подтверждение каждого чтения.
-- Идентификаторы элементов нужно получать в текущем запросе. Смена вкладки, документа или замена элемента может потребовать повторного осмотра. Для стороннего фрейма Chrome может запросить разрешение на его домен. Закрытые Shadow DOM, служебные страницы, изолированные фреймы и некоторые редакторы недоступны.
-- Встроены адаптеры для TinyMCE, CKEditor, Quill, TipTap, CodeMirror и Monaco при доступности их экземпляров. Для ProseMirror и других contenteditable используется вставка через событие paste или браузерное редактирование. Конкретный сайт может отклонить синтетическое событие. Проверьте предпросмотр. Преобразование Markdown в BBCode поддерживает базовые заголовки, выделение, списки, цитаты, ссылки и код. Диалекты форумов различаются.
+- Choose a preferred approval mode for reading. For persistent access, select the site-and-model option in Settings, then confirm that choice for each tool on first use. Resetting reading permissions clears these grants. Chrome manages its own site permissions separately.
+- Clicks, checkbox changes, screenshots, navigation, form submission and editor replacement require approval every time. Editing a field can trigger autosave. A button click can publish instantly. Verify the site, button and text before approving. Requesting submission does not guarantee that the site accepted the data.
+- Inspection skips text field values and excludes password, hidden and file inputs. Screenshots and visible text can still reveal private information. Require approval for every read on sensitive pages.
+- Obtain fresh element IDs within the current request. Inspect again if the tab, document or element changes. Chrome may request host access for third-party frames. Closed shadow roots, browser pages, isolated frames and some editors are inaccessible.
+- Adapters support TinyMCE, CKEditor, Quill, TipTap, CodeMirror and Monaco when their instances are accessible. ProseMirror and other editable regions use paste events or browser editing. Sites can reject synthetic events. Review the preview. Markdown-to-BBCode conversion covers basic headings, emphasis, lists, quotes, links and code. Forum dialects vary.
 
-### API страницы для своих JS-инструментов
+### Page API for custom JS tools
 
-Включите нужные методы в разделе автоматизации. В редакторе своего инструмента отметьте **Разрешить api.page**. Этот доступ отключает сетевой канал песочницы. В обычной команде `/js` доступа к странице нет. Тест в редакторе работает с реальной вкладкой. Отдельно подтверждайте действия даже во время теста.
+Enable the required automation methods and check **Allow api.page on active tab** in the custom tool editor. This disables sandbox networking. Plain `/js` commands have no page access. **Editor tests act on the real tab.** Each page action still requires the usual approval.
 
-Пример для строкового параметра `title` и включённых `inspect_page`, `fill_field`.
+This example takes a string parameter named `title` and requires `inspect_page` and `fill_field`. Adjust the label to match the page.
 
 ```js
-const fields = await api.page.inspect({ label: "Заголовок" });
-if (fields.total !== 1) throw Error("Уточните поле заголовка");
+const fields = await api.page.inspect({ label: "Title" });
+if (fields.total !== 1) throw Error("Specify a unique title field");
 return await api.page.fill(fields.elements[0].id, args.title);
 ```
 
-Методы возвращают Promise. Доступны `frames()`, `inspect({frame, label, role})`, `find({frame, label, role})`, `fill(id, value)`, `select(id, value)`, `check(id, checked)`, `click(id)`, `setEditor(id, content, {format, target})` и `call(name, args)` для включённых методов автоматизации кроме снимков, навигации и управления вкладками. До 20 обращений к странице за запуск. Время подтверждения входит в тайм-аут скрипта. Встроенный `read_js_howto` сообщает модели доступные методы и формат аргументов.
+All methods return promises. Use `frames()`, `inspect({frame, label, role})`, `find({frame, label, role})`, `fill(id, value)`, `select(id, value)`, `check(id, checked)`, `click(id)` and `setEditor(id, content, {format, target})`. The generic `call(name, args)` supports enabled automation methods except screenshots, navigation and tab management. Each run allows up to 20 page calls. Approval time counts toward the script timeout. The built-in `read_js_howto` tells the model which methods are available and how to pass arguments.
 
-## Создание JS-инструментов
+## Creating JS tools
 
-Откройте новый чат и выберите **Быстрый старт → Создай свой JS-инструмент**. Допишите задачу в конце запроса. Для первого опыта в группе **Песочница JavaScript** есть готовые примеры расчёта сложного процента и статистики текста.
+Start a new chat and select **Quick start → Create a reusable JavaScript tool**. Add your task at the end of the prompt. The JavaScript sandbox group also includes compound interest and text statistics examples.
 
-> Создай инструмент, который принимает сумму, годовую ставку в процентах и срок в годах. Верни итог при ежегодной капитализации и прибыль. Проверь формулу на примере 1000, 10 и 2. Сеть не нужна.
+> Create a tool that takes a principal amount, an annual percentage rate and a term in years. Return the final balance with annual compounding and the interest earned. Test it with 1000, 10 and 2. No network access is needed.
 
-1. Модель с поддержкой вызова функций запрашивает локальную справку через `read_js_howto`. Она содержит формат параметров, возможности песочницы, лимиты, состояние доступа к сети и пример.
-2. Модель передаёт код в `draft_js_tool`. Расширение проверяет параметры, тестовый JSON и синтаксис. При ошибке модель получает пояснение и может исправить черновик. Успешный черновик остаётся в сообщении чата.
-3. Нажмите **Открыть черновик**. Проверьте код, описание и пример. **Проверить синтаксис** компилирует код без запуска. **Тестировать** выполняет его с тестовыми аргументами в одноразовой песочнице. В примере выше ожидаются итог 1210 и прибыль 210. Результат теста виден только в редакторе.
-4. Отметьте **Включить для модели** и нажмите **Сохранить инструмент**. Можно сохранить его выключенным и включить позже. Изменения действуют со следующего запроса. Для вызова и тестов нужен включённый `run_javascript`.
-5. Попросите напарника воспользоваться инструментом. Первый вызов показывает код и аргументы. Для текущей версии инструмента можно разрешить повторные вызовы с другими аргументами в этом чате. После изменения кода потребуется новое подтверждение. Разрешение на весь чат для обычного `run_javascript` на эти инструменты не распространяется.
+1. A model with function calling reads the local guide via `read_js_howto`. The guide covers parameters, sandbox capabilities, limits, current network access and an example.
+2. The model sends code to `draft_js_tool`. The extension checks the parameters, test JSON and syntax. It reports errors to the model so it can revise the draft. A valid draft appears in the chat.
+3. Click **Review draft**. Check the code, description and example. **Check syntax** compiles without executing. **Run test** runs the test arguments in a disposable sandbox. Expect a balance of 1,210 and interest of 210 in the example above. Only the editor displays test results.
+4. Check **Enable for the model** and click **Save tool**, or save it disabled and enable it later. Changes take effect on the next request. Both testing and calling tools require `run_javascript`.
+5. Ask the assistant to use the tool. The first call previews the code and arguments. You can approve repeat calls with different arguments for this version in the current chat. Editing code requires fresh approval. A chat-wide grant for plain `run_javascript` does not extend to custom tools.
 
-**Настройки → Свои JS-инструменты** позволяют создавать инструменты вручную, редактировать, дублировать, отключать и удалять их. Изменения в этом разделе сохраняются сразу в IndexedDB профиля браузера, отдельно от чатов. Удаление чата не удаляет сохранённый инструмент. Явное сохранение работает и из временного чата.
+In **Settings → Custom JS tools**, create, edit, duplicate, disable or delete tools. Changes are saved immediately in the browser profile’s IndexedDB, separately from chats. Deleting a chat leaves saved tools intact. You can explicitly save tools from temporary chats too.
 
 ### HowTo · JS API
 
-Имя функции и имена параметров начинаются с латинской буквы в нижнем регистре, допускают цифры и `_`, длина до 48 знаков. Укажите назначение функции, добавьте до 16 параметров, задайте их тип (`string`, `number`, `integer`, `boolean`), описание и обязательность. Расширение строит JSON Schema автоматически. У строковых параметров значение должно содержать хотя бы один непробельный символ. Неиспользуемые необязательные поля пропускайте.
+Function and parameter names must begin with a lowercase Latin letter. Use lowercase letters, digits and `_`, up to 48 characters. Describe the function and add up to 16 parameters. Set a type (`string`, `number`, `integer` or `boolean`), description and required flag for each. The extension builds the JSON Schema. Strings need at least one non-whitespace character. Omit unused optional fields.
 
-Пример для `square_number` с обязательным числовым параметром `n`. В поле JavaScript вставьте тело асинхронной функции.
+For `square_number`, add a required numeric parameter `n`. Paste the body of an async function into the JavaScript field.
 
 ```js
 return { square: args.n ** 2 };
 ```
 
-В поле тестовых аргументов укажите `{"n":4}`. Ожидается `{"square":16}`. Для функции без параметров укажите `{}`.
+Enter `{"n":4}` as test arguments. Expect `{"square":16}`. Use `{}` for a function with no parameters.
 
-- Входной объект `args` доступен внутри сохранённого инструмента и в его тесте. Для разовой команды `/js` задавайте данные в коде.
-- Доступны `return`, `await`, `console.log` и встроенные объекты JavaScript. Возвращайте значения, которые можно представить в JSON. Прямого доступа к DOM и Chrome API нет. Для взаимодействия со страницей отдельно включите `api.page`. Текст вкладки модель может получить отдельно через `read_current_tab` с подтверждением и передать строковым параметром.
-- Новые инструменты создаются с отключённой сетью. Для запросов нужны разрешение HTTPS GET в редакторе, доступ к сети в песочнице и включённый `web_fetch`. Действуют ограничения песочницы ниже.
-- Модель получает имена, описания и схему включённых инструментов. Исходник и тестовый пример в схему не входят. Код черновика, аргументы и результаты вызовов могут попасть в историю и экспорт чата. Не добавляйте ключи, пароли и личные данные.
+- Saved tools and their tests receive an `args` object. For a one-off `/js` command, define the data directly in the code.
+- Use `return`, `await`, `console.log` and built-in JavaScript objects. Return JSON-compatible values. Scripts have no direct access to the DOM or Chrome APIs. Enable `api.page` separately for page interactions. With approval, the model can also read the tab via `read_current_tab` and pass text as a string argument.
+- New tools start with networking off. Requests require HTTPS GET permission in the editor, sandbox network access and an enabled `web_fetch`. The sandbox limits below apply.
+- The model sees names, descriptions and schemas for enabled tools. The schema excludes source code and test examples. Draft code, arguments and results can appear in chat history and exports. Keep keys, passwords and personal data out of them.
 
-## Настройки напарника
+## Assistant settings
 
-**Коллекция промптов.** Группы отображаются в пустом чате. Первая строка служит подписью кнопки, по нажатию полный текст попадает в поле ввода. В настройках можно скрыть, переименовать и сбросить встроенные группы, изменить и отключить отдельные примеры. Собственные группы и промпты можно удалять. Сброс встроенных сохраняет ваши записи. Нажмите «Сохранить», чтобы применить изменения.
+**Prompt collection.** Groups appear in empty chats. The first line labels the button. Clicking it inserts the whole prompt into the composer. Hide, rename or reset built-in groups and edit or disable individual examples. You can delete your own groups and prompts. Resetting built-ins preserves custom entries. Click **Save** to apply changes.
 
-**Генерация → Вызовы.** Бюджет на один запрос от 1 до 512, по умолчанию 64. Каждая функция считается отдельно, включая несколько вызовов в одном ответе. Перед следующим вызовом можно остановить работу или удвоить лимит для этого запроса до 512. На следующем сообщении действует сохранённая настройка.
+**Generation → Calls.** Set a budget of 1–512 calls per request, default 64. Every function counts separately, even in a batch. When more calls are needed, stop or double the limit up to 512 for this request. The next message uses your saved setting.
 
-**История чатов и сжатие контекста.** Автосохранение определяет режим новых диалогов. При отключении новые диалоги становятся временными. Уже сохранённые чаты остаются в истории. Автосжатие по умолчанию включено при заполнении 80% контекста или нехватке места на ответ. По умолчанию последние 10 сообщений сохраняются дословно, если хватает места. Верхняя граница резюме — 8 192 токена или четверть контекста, если она меньше. Команда `/compress` запускает сжатие вручную с теми же правилами сохранения недавних сообщений. Исходная переписка остаётся в интерфейсе. При ошибке сжатия старое резюме сохраняется.
+**Chat history and context compaction.** Autosave determines whether new chats are saved or temporary. Turning it off leaves saved chats in history. Automatic compaction starts at 80% context usage by default, or when there is too little space for a reply. The latest 10 messages are retained verbatim when space permits. The summary is capped at 8,192 tokens or a quarter of the context, whichever is smaller. Use `/compress` to apply the same rules manually. The original conversation remains visible. If compaction fails, the previous summary stays in place.
 
-**Защита от зацикливания.** Можно задать пороги для повторов текста, одинаковых вызовов и ошибок, чередующихся вызовов A/B. При первом обнаружении цикла модель получает просьбу изменить подход, при следующем выполнение останавливается. Для временных ошибок сервера по умолчанию доступны две дополнительные попытки за запрос. Тайм-аут одной генерации — 600 секунд.
+**Loop protection.** Configure thresholds for repeated text, identical calls, recurring errors and alternating A/B calls. The first detection asks the model to change approach. The next stops execution. Transient server errors allow two additional attempts per request by default. A single generation times out after 600 seconds.
 
-**Web Search & Web Fetch.** Настраиваются число результатов, SafeSearch, регион, язык, период и до пяти доменов поиска. Для сетевых запросов есть минимальный интервал и повторы при временных ошибках. Кеш в памяти по умолчанию хранит результаты поиска 5 минут, страницы 15 минут. Смена чата, сохранение настроек и закрытие панели очищают кеш. При чтении из кеша применяются те же разрешения чата.
+**Web Search & Web Fetch.** Set result count, SafeSearch, region, language, date range and up to five search domains. Configure the minimum request interval and retries for temporary errors. The in-memory cache defaults to five minutes for searches and 15 minutes for pages. Switching chats, saving settings or closing the panel clears it. Cached reads require the same permissions.
 
-### Песочница JavaScript
+### JavaScript sandbox
 
-Напарник может вызвать `run_javascript`. Для прямого вычисления без модели отправьте команду в поле чата.
+The assistant can call `run_javascript`. For a direct calculation without a model, enter this command in chat.
 
 ```js
 /js const a = [14, 21, 5, 7, 42];
@@ -336,36 +340,36 @@ console.log(a.length);
 return a.reduce((x, y) => x + y, 0) / a.length;
 ```
 
-Проверьте код перед запуском. Можно разрешить один запуск или последующие запуски в этом чате до смены чата, сохранения настроек, отзыва разрешения или закрытия панели. Прямой запуск не требует LLM. Код и результат остаются в сообщении инструмента, попадают в сохраняемую историю и экспорт. При вызове инструмента моделью результат также отправляется модели.
+Review the code before running it. Approve once or allow further runs until you switch chats, save settings, revoke permission or close the panel. Direct commands work without an LLM. Code and output remain in the tool message, saved history and exports. When the model calls the tool, it also receives the result.
 
-Код выполняется в отдельном одноразовом воркере внутри изолированной страницы расширения. Содержимое вкладки, DOM панели, ключи и API Chrome туда не передаются. Доступны `return`, `await`, `console.log`. Лимит кода 16 000 символов, вывода 8 192 символа. Тайм-аут по умолчанию 10 секунд, допустимый диапазон от 100 мс до 30 секунд. Скрипты могут расходовать память и процессорное время.
+Each run uses a disposable worker inside an isolated extension page. The worker receives no tab contents, panel DOM, keys or Chrome APIs automatically. Use `return`, `await` and `console.log`. Code is limited to 16,000 characters and output to 8,192. The timeout defaults to 10 seconds and ranges from 100 ms to 30 seconds. Scripts can consume memory and CPU time.
 
-**Сеть по умолчанию отключена.** Для доступа нужны включённые Web Fetch и «Песочница JavaScript → Доступ к сети». Расширение выполняет до трёх HTTPS GET за запуск через ограниченный канал. Например, `/js return await (await fetch("https://example.com/")).text()`. Ввод URL может раскрыть данные, а домены могут вести во внутреннюю сеть. При пустом списке подтвердите адрес один раз или разрешите запросы к этому сайту в рамках чата. Разрешение на сеть выдаётся отдельно для каждого инструмента и версии кода пользовательского инструмента. Точные имена доверенных доменов с уже выданным разрешением Chrome позволяют пропустить проверку пользователем. Разрешайте только необходимое. Пока запрашивается разрешение, таймер скрипта продолжает идти.
+**Networking is off by default.** Enable Web Fetch and **JavaScript sandbox → Network access**. A restricted channel permits up to three HTTPS GET requests per run. Try `/js return await (await fetch("https://example.com/")).text()`. URLs can expose data and domains may resolve to internal networks. With no trusted domains, approve an address once or grant access to that site for the chat. Each tool and custom code revision has its own network grant. Exact trusted hostnames with existing Chrome permission can skip the prompt. Grant only the access you need. The script timer keeps running during approval.
 
-## История и приватность
+## History and privacy
 
-Разрешение `webNavigation` позволяет получать структуру фреймов вкладки. Расширение не ведёт журнал навигации. Само разрешение не открывает доступ к содержимому сторонних фреймов.
+The `webNavigation` permission lets the extension inspect the tab’s frame structure. The extension keeps no navigation log. This permission alone grants no access to third-party frame contents.
 
-Настройки сохраняются в `chrome.storage.local`. Запросы к серверу модели и внешним сайтам выполняются напрямую.
+Settings live in `chrome.storage.local`. Requests go directly to the model server and external sites.
 
-### Хранение API-ключей
+### API key storage
 
-В **Настройки → Подключение** по умолчанию ключ хранится в `chrome.storage.session` до завершения сеанса Chrome или перезагрузки расширения.
+By default, **Settings → Connection** stores the key in `chrome.storage.session` until the Chrome session ends or the extension reloads.
 
-- Чтобы сохранить ключ между запусками, отметьте **Запомнить API-ключ** и нажмите **Сохранить**. Ключ хранится **без шифрования** в `chrome.storage.local` текущего профиля. Используйте эту опцию только в личном профиле.
-- При смене провайдера ключ подставляется по полному Base URL, включая порт и путь. У моделей с одним адресом API общий ключ.
-- Чтобы оставить ключ только на время сеанса, снимите флажок и сохраните настройки. Для полного удаления нажмите **Удалить сохранённый ключ** и подтвердите. Удаление применяется сразу. Ключ сеанса можно стереть, очистив поле и сохранив настройки.
-- Поле API-ключа исключено из экспорта и резервных копий. Не вставляйте секреты в промпты или код инструментов, если собираетесь делиться файлом.
+- To keep a key across restarts, select **Remember API key** and click **Save**. The key is stored **unencrypted** in the current profile’s `chrome.storage.local`. Use this only in a private profile.
+- When switching providers, the extension looks up the key by full base URL, including port and path. Models sharing an API endpoint share its key.
+- To return to session-only storage, uncheck the option and save. To remove a saved key, click **Delete saved key** and confirm. Removal takes effect immediately. Clear the field and save to erase a session key.
+- Settings exports and backups omit the API key field. Keep secrets out of prompts and tool code if you plan to share files.
 
-Чаты хранятся в IndexedDB профиля браузера. Через значок истории можно открыть, переименовать или удалить диалог, начать временный чат. Временный чат не пишется в базу. При закрытии панели активная генерация прерывается. История открывается вручную. Длинные беседы автоматически сжимаются выбранной моделью по приближённой оценке длины.
+Chats are stored in the browser profile’s IndexedDB. Open history to resume, rename or delete a conversation or start a temporary chat. Temporary chats stay out of the database. Closing the panel stops active generation. Reopen saved conversations manually. The selected model automatically summarizes long conversations based on an estimated length.
 
-В сообщениях, сводке, коде и выводе JavaScript, аргументах функций и экспорте Markdown могут остаться цитаты, ссылки и поисковые фразы. Сырые снимки и полный текст результатов инструментов отдельно не сохраняются. Модель получает одобренные фрагменты и историю диалога. Временный режим не управляет журналами провайдера.
+Messages, summaries, JavaScript code and output, tool arguments and Markdown exports may contain quotes, links and search queries. The extension does not separately archive raw page snapshots or complete tool results. The model receives approved excerpts and conversation history. Temporary chats do not control provider logs.
 
-## Разработка
+## Development
 
-- `node tests/core.test.js` — модульные тесты на Node.js 22+.
-- `node tests/browser.mjs` — интеграционная проверка из каталога copilot. Нужны Playwright и Chromium, доступные через Node. Тест использует отдельный профиль, временную копию расширения с разрешениями для тестовых адресов, локальный имитатор LLM и фиктивные ответы сайтов. Саму страницу панели тест открывает в отдельной вкладке. Для ручной проверки откройте настоящую боковую панель кнопкой Chrome, подтвердите разрешения и смените вкладку при открытом предпросмотре.
+- `node tests/core.test.js` runs unit tests on Node.js 22 or later.
+- `node tests/browser.mjs` runs integration tests from the repository root. Make Playwright and Chromium available to Node. The test uses an isolated profile, a temporary extension copy with test host permissions, a local mock LLM and simulated site responses. It opens the panel as a tab. For manual testing, open the real sidebar with the Chrome toolbar button, review permissions and switch tabs while a preview is open.
 
-Движок и WASM поставляются в `vendor/wllama/`. Для повторной упаковки после обновления сборки терминала запустите `node scripts/package-wllama.mjs` из папки расширения. Скрипт создаёт локальные файлы воркеров из доверенной сборки wllama. В Manifest V3 разрешена компиляция WASM, динамическое исполнение JavaScript не включено. Браузерный тест запускает WASM с выключенной GPU и проверяет цепочку инструментов с имитацией ответа модели.
+The engine and WASM files ship in `vendor/wllama/`. To repackage after updating the terminal’s runtime build, run `node scripts/package-wllama.mjs` from the repository root. The script creates local worker files from a trusted wllama build. The Manifest V3 extension page policy permits WASM compilation and keeps dynamic JavaScript execution disabled. The browser test initializes WASM with the GPU disabled and exercises the tool loop with simulated model responses.
 
-Node.js нужен только для разработки. Лицензии зависимостей находятся в `vendor/`, `fonts/` и `icons/`.
+Node.js is needed only for development. Dependency licenses are in `vendor/`, `fonts/` and `icons/`.
