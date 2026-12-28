@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+import { attachHowTo } from "./components/howto.js";
 import { scheduler } from "./components/scheduler.js";
 import { mcpSettings } from "./components/mcp.js";
 import { readServers } from "./lib/tools/mcp.js";
@@ -1033,5 +1034,6 @@ settingsTransfer(cfg, () => {
   applySettings();
   status(tr("Settings imported", "Настройки импортированы"));
 });
+attachHowTo();
 watchMarkdownWidth(chat);
 render();

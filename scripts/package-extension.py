@@ -43,7 +43,7 @@ def python_assets():
 
 def assets():
     yield from python_assets()
-    yield from ("LICENSE", "NOTICE", "background.js", "sidepanel.html", "sidepanel.js")
+    yield from ("LICENSE", "NOTICE", "background.js", "sidepanel.html", "sidepanel.js", "HowTo.md", "HowTo.ru.md")
     for folder in ("components", "fonts", "icons", "lib", "styles", "vendor"):
         for path in sorted((ROOT / folder).rglob("*")):
             relative = path.relative_to(ROOT)

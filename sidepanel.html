@@ -18,6 +18,7 @@
       <button id="tasks" data-icon="clock-3" data-label="Task scheduler|Планировщик задач"></button>
       <button id="new" data-icon="plus" data-label="New chat|Новый чат"></button>
       <button id="export" data-icon="download" data-label="Export Markdown|Сохранить Markdown"></button>
+      <button id="howto"><span>?</span></button>
       <button id="settings" data-icon="settings" data-label="Settings|Настройки"></button>
     </header>
     <div id="source">
@@ -778,6 +779,19 @@
         ><button id="deny" data-i="Cancel|Отмена"></button
         ><button id="allow" class="primary" data-i="Allow once|Разрешить один раз"></button>
       </div>
+    </dialog>
+    <dialog id="guide" aria-labelledby="guideTitle">
+      <header>
+        <strong id="guideTitle"></strong>
+        <select id="guideLanguage" aria-label="Language / Язык">
+          <option value="en">English</option>
+          <option value="ru">Русский</option>
+        </select>
+        <button id="guideClose" data-icon="x" data-label="Close|Закрыть"></button>
+      </header>
+      <input id="guideSearch" type="search" maxlength="240" autofocus />
+      <select id="guideContents"></select>
+      <div id="guideBody" tabindex="0"></div>
     </dialog>
   </body>
 </html>

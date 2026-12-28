@@ -10,7 +10,7 @@ import { readPage } from "../lib/tools/search.js";
 test("exact tool set and validation before dispatch", () => {
   assert.deepEqual(
     tools.map((t) => t.function.name),
-    ["read_current_tab", "web_search", "web_fetch", "run_javascript", "read_js_howto", "draft_js_tool"],
+    ["read_current_tab", "web_search", "web_fetch", "run_javascript", "read_js_howto", "draft_js_tool", "get_help_contents", "search_help", "read_help_section"],
   );
   for (const [name, args] of [
     ["eval", {}],
@@ -168,7 +168,7 @@ test("wllama terminal profiles and text tools", () => {
   assert.equal(browserProfile(miniId).miniMaxTokens, 8192);
   for (const id of Object.keys(browserModels)) {
     const request = miniRequest({ messages: [{ role: "user", content: "hi" }], tools, max_tokens: 1234 }, id);
-    assert.equal(request.tools.length, 6);
+    assert.equal(request.tools.length, tools.length);
     assert.equal(request.stream, false);
     assert.equal(request.max_tokens, 1234);
     assert.equal(request.chat_template_kwargs.enable_thinking, !!browserModels[id].thinking);
@@ -652,7 +652,7 @@ test("Roles restrict enabled tools and chat sends only its own prompt and schema
     rolePrompts: { chat: "Answer in one sentence." },
   };
   const names = (role) => activeTools({ ...cfg, role }).map((t) => t.function.name);
-  assert.deepEqual(names("chat"), ["read_current_tab", "web_search", "web_fetch"]);
+  assert.deepEqual(names("chat"), ["read_current_tab", "web_search", "web_fetch", "get_help_contents", "search_help", "read_help_section"]);
   assert.ok(names("research").includes("read_frame"));
   assert.ok(!names("research").includes("fill_form"));
   assert.ok(names("editor").includes("smartlab_post"));
@@ -690,7 +690,7 @@ test("Roles restrict enabled tools and chat sends only its own prompt and schema
 import { createRouter } from "../lib/ai/tool-router.js";
 const routerConfig = { ...defaults, pageTools: pageTools.map((t) => t.function.name) };
 const routingNames = (router) => router.functions.map((t) => t.function.name);
-const basicTools = ["read_current_tab", "web_search", "web_fetch"];
+const basicTools = ["read_current_tab", "web_search", "web_fetch", "get_help_contents", "search_help", "read_help_section"];
 test("Router separates six modes, excludes irrelevant actions and respects the role", () => {
   const route = (routerMode, prompt = "", role = "agent") =>
     createRouter({ ...routerConfig, routerMode, role }, {}, prompt);
@@ -1255,4 +1255,38 @@ test("WebGPU reports live timings with existing thought and text batches, then u
   assert.equal(batches[0].stats.tg, 30);
   assert.equal(batches[1].stats.tg, 60);
   assert.equal(generationStats(result.timings).tg, 65);
+});
+
+test("Local guide tools share bilingual sections, respect settings and provide chat links", async (t) => {
+  const { readFile } = await import("node:fs/promises");
+  const { guide } = await import("../lib/tools/help.js");
+  t.mock.method(globalThis, "fetch", async (url) => {
+    assert.equal(url.protocol, "file:");
+    return new Response(await readFile(url, "utf8"));
+  });
+  const cfg = { ...defaults, role: "chat", routerMode: "hybrid" };
+  for (const role of Object.keys(roles)) {
+    for (const routerMode of ["minimal", "hybrid", "search", "groups", "auto", "all"]) {
+      const available = routingNames(createRouter({ ...cfg, role, routerMode }, {}, "hello"));
+      for (const name of basicTools.slice(3)) assert.ok(available.includes(name), role + " " + routerMode + " " + name);
+    }
+  }
+  const names = routingNames(createRouter(cfg, {}, "Как настроить Dude Mumblekin?"));
+  assert.ok(names.includes("search_help"));
+  assert.ok(!routingNames(createRouter({ ...cfg, enabled: basicTools.slice(0, 3) }, {}, "help")).includes("search_help"));
+  const runner = toolRunner({ cfg, prompt: "help", signal: AbortSignal.timeout(2000) });
+  const run = (name, args) => runner.run(name, validate(tools, name, JSON.stringify(args)));
+  const en = await guide("en"), ru = await guide("ru");
+  assert.deepEqual(en.sections.map(s => s.level), ru.sections.map(s => s.level));
+  for (const language of ["ru", "en"]) {
+    const toc = await run("get_help_contents", { language });
+    assert.ok(toc.sections.length > 10);
+    const [hit] = await run("search_help", { language, query: "WebGPU", limit: 1 });
+    const page = await run("read_help_section", { section: hit.id, page: hit.page });
+    assert.match(page.markdown, /WebGPU/i);
+    assert.equal(page.link, "#howto-" + hit.id);
+    assert.ok(hit.id.startsWith(language + "-"));
+  }
+  await assert.rejects(run("read_help_section", { section: "en-999" }), /Unknown HowTo/);
+  await assert.rejects(guide("../"), /Invalid HowTo/);
 });

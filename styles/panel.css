@@ -1358,3 +1358,64 @@ footer:has(#pastedText:not(:empty)) #input {
   line-height: 1.55;
   user-select: text;
 }
+
+#howto span {
+  display: grid;
+  place-items: center;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  width: 16px;
+  height: 16px;
+  font: 600 12px/1 Inter, sans-serif;
+}
+#guide[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(94vw, 840px);
+  height: 94vh;
+  overflow: hidden;
+}
+#guideLanguage {
+  width: auto;
+}
+#guideContents, #guideSearch {
+  width: 100%;
+  min-width: 0;
+  flex-shrink: 0;
+}
+#guideBody {
+  flex: 1;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 2px 6px 6px 2px;
+  line-height: 1.6;
+}
+#guideBody article {
+  margin-bottom: 12px;
+}
+#guideBody pre {
+  overflow: auto;
+}
+#guideBody .guideEntry {
+  display: block;
+  width: 100%;
+  height: auto;
+  white-space: normal;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  padding: 10px 6px;
+  color: var(--accent);
+}
+.guideEntry span {
+  display: block;
+  margin-top: 3px;
+  color: var(--dim);
+  font-weight: normal;
+}
+@media (max-width: 380px) {
+  body > header {
+    gap: 1px;
+    padding-inline: 5px;
+  }
+}

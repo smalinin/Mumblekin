@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+import { helpNames } from "../lib/tools/help.js";
 import { routerMode, routingModes } from "../lib/ai/tool-router.js";
 import { roles, roleId, roleOverrides } from "../lib/ai/roles.js";
 import { credentialFor, saveCredential } from "../lib/browser/credentials.js";
@@ -73,6 +74,8 @@ export async function readSettings() {
   };
   if (config && !Object.hasOwn(config, "jsNetwork") && !settings.enabled.includes("run_javascript"))
     settings.enabled = [...settings.enabled, "run_javascript"];
+  if (config && !config.helpToolsVersion && settings.enabled.length)
+    settings.enabled = [...new Set([...settings.enabled, ...helpNames])];
   if (config && !config.jsToolsVersion && settings.enabled.includes("run_javascript")) {
     settings.enabled = [...new Set([...settings.enabled, "read_js_howto", "draft_js_tool"])];
   }
@@ -380,6 +383,7 @@ export function settings(cfg, onSave) {
         role: cfg.role,
         rolePrompts: roleOverrides(prompts),
         jsToolsVersion: 1,
+        helpToolsVersion: 1,
         sendKey: fields.sendKey.value,
         imageModes: modes,
         pageConsent: $("pageConsent").value,

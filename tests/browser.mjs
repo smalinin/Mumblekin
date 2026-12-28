@@ -188,7 +188,7 @@ try {
   await panel.waitForSelector(".welcome");
   assert.equal(await panel.inputValue("#assistantRole"), "agent");
   await panel.selectOption("#assistantRole", "chat");
-  await panel.waitForFunction(() => document.querySelector("#enabled").innerText.endsWith("3/6"));
+  await panel.waitForFunction(() => document.querySelector("#enabled").innerText.endsWith("6/9"));
   await panel.fill("#input", "/");
   assert.doesNotMatch(await panel.innerText("#commandMenu"), /\/js/);
   await panel.fill("#input", "/js return 1");
@@ -228,7 +228,7 @@ try {
   await panel.click("#routerBadge");
   await panel.selectOption("#routerMode", "all");
   await panel.click("#config .primary");
-  await panel.waitForFunction(() => document.querySelector("#enabled").innerText.endsWith("6/6"));
+  await panel.waitForFunction(() => document.querySelector("#enabled").innerText.endsWith("9/9"));
   console.log("Passed: router settings, persistence, reset");
   console.log("Passed: assistant roles, commands, prompt reset and persistence");
   // Map approved example.com navigations to the loopback server in this test panel.
@@ -488,7 +488,7 @@ try {
   await panel.check("#automationTools [value=inspect_page]");
   await panel.click("#config .primary");
   await panel.waitForSelector("#options", { state: "hidden" });
-  assert.equal(await panel.innerText("#enabled"), "Инструменты · 7/7");
+  assert.equal(await panel.innerText("#enabled"), "Инструменты · 10/10");
   await panel.click("#settings");
   await panel.uncheck("#automationTools [value=inspect_page]");
   await panel.click("#config .primary");
@@ -1066,7 +1066,7 @@ try {
   assert.equal(received.length, 5);
   assert.equal(received[0].messages.at(-1).content, "Review [" + excerpt + "]");
   assert.equal(await panel.locator(".paste-card").count(), 0);
-  assert.equal(received[0].tools.length, 6);
+  assert.equal(received[0].tools.length, 9);
   assert.equal(received[0].reasoning_effort, "high");
   assert.ok(received[0].stream_options.include_usage);
   const checkMeter = async () =>
@@ -1111,14 +1111,14 @@ try {
   await panel.selectOption("[name=lang]", "en");
   await panel.click("#config .primary");
   await panel.waitForSelector("#options", { state: "hidden" });
-  assert.equal(await panel.innerText("#enabled"), "Tools · 5/6");
+  assert.equal(await panel.innerText("#enabled"), "Tools · 8/9");
   await panel.fill("#input", "/");
   assert.equal(await panel.locator('[data-value="/search"]').count(), 0);
   await panel.fill("#input", "Continue");
   await click("send");
   await panel.waitForFunction(() => document.querySelectorAll(".assistant strong").length === 2);
   assert.ok(!JSON.stringify(received[5].messages).includes("test thought"));
-  assert.equal(received[5].tools.length, 5);
+  assert.equal(received[5].tools.length, 8);
   assert.equal(received[5].messages.at(-2).content, "**Done**");
   await click("new");
   await panel.getByText("Create a reusable JavaScript tool.", { exact: true }).click();
@@ -1149,7 +1149,7 @@ try {
   await panel.waitForSelector("#toolEditor", { state: "hidden" });
   await panel.reload();
   await panel.waitForSelector(".welcome");
-  assert.equal(await panel.innerText("#enabled"), "Tools · 6/7");
+  assert.equal(await panel.innerText("#enabled"), "Tools · 9/10");
   await panel.fill("#input", "Square 9");
   await click("send");
   await panel.waitForSelector("#permission[open]");
@@ -1164,13 +1164,13 @@ try {
   await click("settings");
   await panel.click('[data-group="custom"] > summary');
   await panel.uncheck("#customList input");
-  await panel.waitForFunction(() => document.querySelector("#enabled").innerText.endsWith("5/7"));
+  await panel.waitForFunction(() => document.querySelector("#enabled").innerText.endsWith("8/10"));
   await panel.click("#customList button:first-of-type");
   assert.equal(await panel.inputValue("#customName"), "square_number");
   await panel.keyboard.press("Escape");
   panel.once("dialog", (dialog) => dialog.accept());
   await panel.click("#customList button:last-child");
-  await panel.waitForFunction(() => document.querySelector("#enabled").innerText.endsWith("5/6"));
+  await panel.waitForFunction(() => document.querySelector("#enabled").innerText.endsWith("8/9"));
   await panel.keyboard.press("Escape");
   console.log("Passed: HowTo, tool draft, restore, syntax, test, save, schema, execution, disable, delete");
   await click("new");
@@ -1391,7 +1391,7 @@ try {
       jobs[1].body.tools.length,
       jobs[2].body.messages.at(-1).role,
     ]),
-    [3, 32768, "q8_0", 5, "tool"],
+    [3, 32768, "q8_0", 8, "tool"],
   );
   await panel.reload();
   await click("settings");

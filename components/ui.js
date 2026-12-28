@@ -41,6 +41,8 @@ export function translate(lang) {
   const t = (value) => tr(...value.split("|"));
   document.querySelectorAll("[data-i]").forEach((n) => (n.textContent = t(n.dataset.i)));
   document.querySelectorAll("[data-icon]").forEach((n) => icon(n, n.dataset.icon, t(n.dataset.label)));
+  $("howto").title = tr("User guide", "Руководство");
+  $("howto").setAttribute("aria-label", $("howto").title);
   $("input").placeholder = t($("input").dataset.label);
 }
 const chatGrants = new Map();
