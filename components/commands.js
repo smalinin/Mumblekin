@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import { $, el } from "./ui.js";
 import { tr } from "../lib/ai/web-client.js";
-import { browserProfile } from "../lib/wllama/minicpm-model.js";
+import { browserModels, browserProfile } from "../lib/wllama/minicpm-model.js";
 import { activeTools, toolRunner, validate } from "../lib/tools/index.js";
 
 const direct = {
@@ -20,7 +20,7 @@ export function parseCommand(prompt) {
 }
 function options(cfg) {
   return cfg.provider === "browser"
-    ? ["on", "off"]
+    ? browserModels[cfg.model].efforts || ["on", "off"]
     : Array.from($("config").elements.reasoning.options, (o) => o.value || "default");
 }
 function choices(cfg) {
@@ -44,12 +44,16 @@ function choices(cfg) {
 }
 
 export async function changeReasoning(cfg, arg) {
-  const value = arg.toLowerCase();
+  let value = arg.toLowerCase();
+  const levels = cfg.provider === "browser" && browserModels[cfg.model].efforts;
+  if (levels && value === "on") value = browserModels[cfg.model].effort;
+  if (levels && value === "off") value = "none";
   if (!options(cfg).includes(value)) throw Error("/reasoning " + options(cfg).join(" | "));
   const { config = {} } = await chrome.storage.local.get("config");
   let patch;
   if (cfg.provider === "browser") {
-    const profile = browserProfile(cfg.model, { ...cfg.profile, miniThinking: value === "on" });
+    const setting = levels ? { miniEffort: value } : { miniThinking: value === "on" };
+    const profile = browserProfile(cfg.model, { ...cfg.profile, ...setting });
     patch = {
       profile,
       profiles: { ...cfg.profiles, [cfg.model]: profile },
@@ -101,7 +105,9 @@ export function attachCommands(cfg, input, resize, send) {
     if ($("send").classList.contains("running") || !text.startsWith("/")) return;
     const levels = /^\/reasoning\s+\S*$/.test(text);
     const current =
-      cfg.provider === "browser" ? (cfg.profile.miniThinking ? "on" : "off") : cfg.reasoning || "default";
+      cfg.provider === "browser"
+        ? cfg.profile.miniEffort ?? (cfg.profile.miniThinking ? "on" : "off")
+        : cfg.reasoning || "default";
     const entries = levels
       ? options(cfg).map((v) => ["reasoning " + v, v === current ? tr("✓ Current", "✓ Выбрано") : ""])
       : choices(cfg);

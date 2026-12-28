@@ -33,6 +33,7 @@ export function webgpu(cfg, fields) {
     context = $("gpuContext"),
     kv = $("gpuKV"),
     thinking = $("gpuThink"),
+    effort = $("gpuEffort"),
     output = $("gpuOutput");
   const format = (bytes) =>
     (bytes / 1e9).toLocaleString(document.documentElement.lang, { maximumFractionDigits: 2 }) +
@@ -49,6 +50,7 @@ export function webgpu(cfg, fields) {
       miniOutputOverride: +output.value,
       miniKVCache: kv.value,
       miniThinking: thinking.checked,
+      miniEffort: effort.value,
       miniSource: source.value,
       miniVision: vision.checked,
     });
@@ -117,6 +119,11 @@ export function webgpu(cfg, fields) {
     source.value = p.miniSource;
     kv.value = p.miniKVCache;
     context.value = p.miniContextK;
+    const levels = browserModels[model].efforts;
+    thinking.closest("label").hidden = !!levels;
+    effort.closest("label").hidden = !levels;
+    effort.replaceChildren(...(levels || []).map((level) => new Option(level, level)));
+    effort.value = p.miniEffort || "";
     thinking.checked = p.miniThinking;
     output.value = p.miniOutputOverride || "";
     refresh();
@@ -126,7 +133,7 @@ export function webgpu(cfg, fields) {
     profiles[model] = profile();
     show(picker.value);
   };
-  for (const control of [kv, context, thinking, file, output]) control.onchange = refresh;
+  for (const control of [kv, context, thinking, effort, file, output]) control.onchange = refresh;
   vision.onchange = source.onchange = () => {
     refresh();
     refreshCache();

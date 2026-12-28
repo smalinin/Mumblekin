@@ -1240,7 +1240,14 @@ try {
   assert.equal(await panel.isVisible("#server"), false);
   assert.match(await panel.innerText("#gpuSize"), /VRAM/);
   assert.equal(await panel.inputValue("#gpuContext"), "64");
+  await panel.selectOption("#gpuModel", "neutrino-2-packed");
+  assert.equal(await panel.inputValue("#gpuEffort"), "medium");
+  assert.equal(await panel.locator("#gpuEffort option").count(), 7);
+  assert.ok(await panel.isHidden("#gpuThink"));
+  await panel.selectOption("#gpuEffort", "high");
   await panel.selectOption("#gpuModel", "Nanbeige4.3-3B-Q6_K");
+  assert.ok(await panel.isHidden("#gpuEffort"));
+  assert.ok(await panel.isVisible("#gpuThink"));
   await panel.waitForFunction(() => document.querySelector("#gpuCache").textContent.length > 0);
   assert.match(await panel.innerText("#gpuCache"), /Not cached/);
   assert.match(await panel.innerText("#gpuKV option:first-child"), /Q4_0/);
