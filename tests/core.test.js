@@ -1161,3 +1161,70 @@ test("page watches use scheduler intervals without an AI prompt", () => {
   assert.equal(nextRun(watch, 1000), 301000);
   assert.equal(watch.prompt, "");
 });
+
+test("WebGPU batches thoughts and text and assembles tool calls before execution", async () => {
+  const { generate } = await import("../lib/wllama/generation.js");
+  const { browserProfile, miniId } = await import("../lib/wllama/minicpm-model.js");
+  assert.equal(browserProfile(miniId).miniStreamSeconds, 3);
+  for (const n of [0, 1, 3, 5])
+    assert.equal(browserProfile(miniId, { miniStreamSeconds: String(n) }).miniStreamSeconds, n);
+  const batches = [];
+  const runtime = {
+    async createChatCompletion({ stream, onData }) {
+      if (!stream) return { direct: true };
+      const send = (delta, finish_reason) => onData({ choices: [{ delta, finish_reason }] });
+      send({ reasoning_content: "think" });
+      send({ content: "a" });
+      send({ content: "b" });
+      send({ tool_calls: [{ index: 0, id: "call", function: { name: "test", arguments: "{" } }] });
+      send({ tool_calls: [{ index: 0, function: { arguments: "}" } }] }, "tool_calls");
+      onData({ usage: { completion_tokens: 5 }, timings: { predicted_n: 5 } });
+    },
+  };
+  const signal = new AbortController().signal;
+  const reply = await generate(runtime, {}, 5, batch => batches.push(batch), signal);
+  assert.equal(batches.length, 1);
+  assert.equal(batches[0].thinking, "think");
+  assert.equal(batches[0].content, "ab");
+  assert.equal(reply.choices[0].message.tool_calls[0].function.arguments, "{}");
+  assert.equal(reply.timings.predicted_n, 5);
+  assert.equal(reply.usage.completion_tokens, 5);
+  assert.deepEqual(await generate(runtime, {}, 0, null, signal), { direct: true });
+  await assert.rejects(generate({ createChatCompletion() {} }, {}, 1, null, signal), /Incomplete/);
+});
+
+test("Model timeout allows an active stream longer than the idle limit", async () => {
+  const { timedGeneration } = await import("../lib/ai/stream.js");
+  const { guardSettings } = await import("../lib/ai/guard.js");
+  assert.equal(guardSettings({ modelTimeout: 21600 }).modelTimeout, 21600);
+  const result = await timedGeneration(new AbortController().signal, 0.2, async (signal, activity) => {
+    for (let i = 0; i < 5; i++) {
+      await new Promise(resolve => setTimeout(resolve, 55));
+      signal.throwIfAborted();
+      activity();
+    }
+    return "done";
+  });
+  assert.equal(result, "done");
+});
+
+test("WebGPU flushes on the chosen cadence and delivers the final partial batch", async (t) => {
+  const { generate } = await import("../lib/wllama/generation.js");
+  let time = 0;
+  t.mock.method(performance, "now", () => time);
+  for (const interval of [1, 3, 5]) {
+    const batches = [];
+    const engine = {
+      async createChatCompletion({ onData }) {
+        for (let i = 1; i <= 11; i++) {
+          time += 500;
+          onData({ choices: [{ delta: { content: "x" }, finish_reason: i === 11 ? "stop" : null }] });
+        }
+      },
+    };
+    const result = await generate(engine, {}, interval, part => batches.push(part.content), new AbortController().signal);
+    assert.equal(batches.length, Math.ceil(5.5 / interval));
+    assert.equal(batches[0].length, interval * 2);
+    assert.equal(batches.join(""), result.choices[0].message.content);
+  }
+});

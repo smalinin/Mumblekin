@@ -318,6 +318,15 @@
                   <span data-i="Reasoning level|Уровень рассуждений"></span>
                   <select id="gpuEffort"></select>
                 </label>
+                <label>
+                  <span data-i="WebGPU streaming|Потоковый ответ WebGPU"></span>
+                  <select id="gpuStream">
+                    <option value="1" data-i="Every second|Каждую секунду"></option>
+                    <option value="3" data-i="Every 3 seconds|Каждые 3 секунды"></option>
+                    <option value="5" data-i="Every 5 seconds|Каждые 5 секунд"></option>
+                    <option value="0" data-i="Off|Выкл."></option>
+                  </select>
+                </label>
                 <label><input id="gpuThink" type="checkbox" />Thinking</label>
                 <label
                   ><span data-i="Max output|Макс. вывод"></span><input type="number" id="gpuOutput" min="64"
