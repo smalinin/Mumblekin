@@ -64,7 +64,7 @@ def firefox_manifest(m):
         "default_title": m["name"],
         "open_at_install": False,
     }
-    m["background"] = {"scripts": [m["background"]["service_worker"]]}
+    m["background"] = {"scripts": [m["background"]["service_worker"]], "type": "module"}
     m["browser_specific_settings"] = {"gecko": {"id": "dude-mumblekin@quant-terminal.local", "strict_min_version": "154.0"}}
 
 

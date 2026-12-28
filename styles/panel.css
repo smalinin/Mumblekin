@@ -1275,3 +1275,43 @@ footer:has(#pastedText:not(:empty)) #input {
   .artifact-bar strong { flex-basis: 100%; }
   .artifact-bar button:has(svg) { width: 27px; height: 29px; }
 }
+
+#tasks.unread { position: relative; }
+#tasks.unread::after {
+  content: "";
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+#taskEditor textarea { padding: 9px; background: var(--base); border: 1px solid var(--line); resize: vertical; }
+#taskEditor label[hidden] { display: none; }
+.task-card {
+  padding: 12px;
+  margin-top: 10px;
+  background: var(--base);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.task-card p { white-space: pre-wrap; max-height: 10em; overflow: auto; }
+.task-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
+.task-actions button { padding: 5px 8px; }
+.task-card details { margin-top: 9px; font-size: var(--small-size); }
+.task-card details button { display: block; margin-top: 5px; color: var(--accent); }
+.task-card summary { cursor: pointer; color: var(--dim); }
+#taskError, .task-failed { color: var(--red); }
+#taskEditor .buttons {
+  position: sticky;
+  bottom: -16px;
+  padding: 8px 0 12px;
+  margin-top: 4px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+#taskEditor label { margin: 7px 0; gap: 3px; }
+#taskError:empty { display: none; }
+#taskError:not(:empty) { padding: 6px; }

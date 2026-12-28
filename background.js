@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
+import { registerScheduler } from "./lib/browser/scheduler.js";
+registerScheduler();
 // The toolbar click grants activeTab even if the panel is already visible.
 const api = globalThis.browser ?? chrome;
 api.action.onClicked.addListener((tab) => {

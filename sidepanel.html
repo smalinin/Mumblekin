@@ -15,6 +15,7 @@
         <strong>Dude Mumblekin</strong>
         <span id="model"></span>
       </div>
+      <button id="tasks" data-icon="clock-3" data-label="Task scheduler|Планировщик задач"></button>
       <button id="new" data-icon="plus" data-label="New chat|Новый чат"></button>
       <button id="export" data-icon="download" data-label="Export Markdown|Сохранить Markdown"></button>
       <button id="settings" data-icon="settings" data-label="Settings|Настройки"></button>
@@ -117,6 +118,49 @@
         ><button id="fullShot" data-i="Reset|Сбросить"></button
         ><button id="keepShot" class="primary" data-i="Attach|Добавить"></button>
       </div>
+    </dialog>
+    <dialog id="scheduler" aria-labelledby="scheduleTitle">
+      <header>
+        <strong id="scheduleTitle" data-i="Task scheduler|Планировщик задач"></strong>
+        <button id="taskAdd" data-icon="plus" data-label="New task|Новая задача"></button>
+        <button id="taskClose" data-icon="x" data-label="Close|Закрыть"></button>
+      </header>
+      <div id="taskList"></div>
+      <form id="taskEditor" hidden>
+        <label><span data-i="Name|Название"></span><input name="title" maxlength="100" required /></label>
+        <label><span data-i="Action|Действие"></span>
+          <select name="kind">
+            <option value="ai" data-i="Ask AI|Запрос к AI"></option>
+            <option value="reminder" data-i="Reminder|Напоминание"></option>
+          </select>
+        </label>
+        <small id="taskModel"></small>
+        <label><span data-i="Prompt or reminder|Запрос или напоминание"></span>
+          <textarea name="prompt" rows="3" maxlength="16000" required></textarea>
+        </label>
+        <label><span data-i="Start · local time|Начало · местное время"></span>
+          <input type="datetime-local" name="start" required />
+        </label>
+        <label><span data-i="Repeat|Повтор"></span>
+          <select name="repeat">
+            <option value="once" data-i="Once|Однократно"></option>
+            <option value="interval" data-i="Every N minutes|Каждые N минут"></option>
+            <option value="daily" data-i="Daily|Ежедневно"></option>
+            <option value="weekdays" data-i="Monday to Friday|По будням"></option>
+            <option value="weekly" data-i="Weekly|Еженедельно"></option>
+          </select>
+        </label>
+        <label hidden><span data-i="Minutes (5–43200)|Минуты (5–43200)"></span>
+          <input name="minutes" type="number" value="60" min="5" max="43200" required />
+        </label>
+        <label><input name="notify" type="checkbox" /><span data-i="Desktop notification|Системное уведомление"></span></label>
+        <small data-i="The browser must be running. Missed runs are combined into one on wake.|Браузер должен работать. После перерыва пропущенные запуски объединяются в один."></small>
+        <div class="buttons">
+          <button type="button" id="taskCancel" data-i="Cancel|Отмена"></button>
+          <button class="primary" data-i="Save and enable|Сохранить и включить"></button>
+        </div>
+      </form>
+      <small id="taskError" role="alert"></small>
     </dialog>
     <dialog id="sessions">
       <header>

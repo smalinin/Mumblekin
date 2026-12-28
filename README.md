@@ -164,6 +164,21 @@ Maya may list models successfully but reject POST requests with HTTP 403. Add th
 
 Restart Maya with this profile. Check the origin in extension settings. The public key in the manifest gives the unpacked extension a stable ID. If the ID changes, update the server list. Chrome host permission does not override the server’s own checks.
 
+## Task scheduler
+
+Click the clock in the chat header or enter `/tasks`. Use **+** to start with the text in the composer, or type `/tasks Give me a short English exercise on irregular verbs` to open a prefilled form. Nothing runs until you save or explicitly start a saved task.
+
+1. Choose **Reminder** for a local message with no model request, or **Ask AI** for a standalone prompt sent to the configured API model.
+2. Enter a name, text and local start time. Choose once, every 5–43,200 minutes, daily, Monday to Friday or weekly on the selected weekday.
+3. Optionally enable desktop notifications and grant permission. Notifications can expose titles and reminder text on the desktop.
+4. Save to enable the task. You can run it now without changing the schedule, stop an active request, pause future runs, edit or delete the task. Saving an edit enables the schedule again.
+
+The panel may be closed. The browser and extension must be running. Alarms can be delayed by sleep or browser restrictions. On wake, missed occurrences are combined into one run. An interrupted request is marked in the log and is not automatically retried. Stopping a request cannot undo provider charges.
+
+A badge signals new results. **Recent runs** keeps the last ten entries per task. Each successful AI response is saved as a separate local chat, even if ordinary chat history is off. Deleting the task does not delete these chats. Tasks and reminders are local to the browser profile and are not exported with settings.
+
+Background AI uses the saved API model and address. A change to either pauses the task at its next run. Review and save the task again to use the new model. Session-only keys may need to be reentered after a restart. No keys are copied into tasks. Requests can incur API fees. Each request uses only the task text and time, without page access, tools, live web search, attachments, chat history or personal memory. Browser WebGPU models are unavailable for scheduled inference. Local reminders work with any model.
+
 ## Retrying and editing messages
 
 Click the circular arrow on a sent message to retry, or the pencil to edit it in place. Press **Send** or your chosen send shortcut. Esc and **Cancel** discard edits. Original images are attached again. The draft at the bottom stays untouched.
@@ -456,6 +471,7 @@ Messages, summaries, JavaScript code and output, tool arguments and Markdown exp
 ## Development
 
 - `node tests/core.test.js` runs unit tests on Node.js 22 or later.
+- `node tests/scheduler.mjs` tests alarms, reminders, API tasks, cancellation and saved chats with a local model fixture in an isolated Chromium profile.
 - `node tests/artifacts.mjs` checks interactive previews, isolation, SVG and chat history in Chromium.
 - `node tests/python.mjs` exercises real Pyodide, isolation, charts, approval, cancellation and agent calls in Chromium.
 - `node tests/personal.mjs` tests memory, tab references and skills with Chromium and a local mock model.

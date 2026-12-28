@@ -7,13 +7,14 @@
   "minimum_chrome_version": "120",
   "permissions": [
     "sidePanel",
+    "alarms",
     "storage",
     "identity",
     "activeTab",
     "scripting",
     "webNavigation"
   ],
-  "optional_permissions": ["tabs"],
+  "optional_permissions": ["tabs", "notifications"],
   "optional_host_permissions": [
     "http://*/*",
     "https://*/*"
