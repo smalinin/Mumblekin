@@ -16,25 +16,31 @@ export function ask({ title, details = [], action, cancel = tr("Cancel", "Отм
   accept.textContent = action;
   accept.classList.toggle("destructive", danger);
   back.textContent = cancel;
-  back.onclick = () => dialog.close("cancel");
   input.hidden = !editing;
   input.value = initial ?? "";
   input.oninput = () => (accept.disabled = editing && !input.value.trim());
   input.oninput();
-  // Escape otherwise retains the previous action across openings.
-  dialog.returnValue = "";
-  dialog.showModal();
-  if (editing) {
-    input.focus();
-    input.select();
-  } else back.focus();
-
+  // Resolve before the next opening. The native close event may arrive one frame later.
   return new Promise((resolve) => {
-    dialog.onclose = () => {
-      dialog.onclose = null;
-      const result = editing ? input.value.trim() : true;
+    function finish(result) {
+      dialog.oncancel = back.onclick = accept.form.onsubmit = null;
       input.value = "";
-      resolve(dialog.returnValue === "accept" && result ? result : null);
+      dialog.close();
+      resolve(result);
+    }
+    back.onclick = () => finish(null);
+    dialog.oncancel = (event) => {
+      event.preventDefault();
+      finish(null);
     };
+    accept.form.onsubmit = (event) => {
+      event.preventDefault();
+      if (!accept.disabled) finish(editing ? input.value.trim() : true);
+    };
+    dialog.showModal();
+    if (editing) {
+      input.focus();
+      input.select();
+    } else back.focus();
   });
 }

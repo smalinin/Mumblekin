@@ -33,6 +33,16 @@ try {
     const { save } = await import("./lib/browser/store.js");
     await save({ id: "rename", title: "Original", model: "test", entries: [{ role: "user", content: "Hi" }] });
   });
+  const decisions = await p.evaluate(async () => {
+    const { ask } = await import("./components/confirmation.js");
+    const open = () => ask({ title: "Test", action: "Accept" });
+    const first = open();
+    document.getElementById("confirmationCancel").click();
+    const second = open();
+    document.getElementById("confirmationAccept").click();
+    return Promise.all([first, second]);
+  });
+  assert.deepEqual(decisions, [null, true]);
   await p.click("#history");
   const rename = p.locator("#list .row button").nth(1);
   await rename.click();
