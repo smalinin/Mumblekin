@@ -49,6 +49,7 @@ export function webgpu(cfg, fields) {
       miniContextK: +context.value,
       miniOutputOverride: +output.value,
       miniKVCache: kv.value,
+      miniStreamSeconds: $("gpuStream").value,
       miniThinking: thinking.checked,
       miniEffort: effort.value,
       miniSource: source.value,
@@ -124,6 +125,7 @@ export function webgpu(cfg, fields) {
     effort.closest("label").hidden = !levels;
     effort.replaceChildren(...(levels || []).map((level) => new Option(level, level)));
     effort.value = p.miniEffort || "";
+    $("gpuStream").value = p.miniStreamSeconds;
     thinking.checked = p.miniThinking;
     output.value = p.miniOutputOverride || "";
     refresh();

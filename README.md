@@ -141,6 +141,8 @@ New and replaced JS tools arrive disabled with network and page access off. The 
 | Neutrino 2 | Q8_0 |
 | Nanbeige4.3 Q6_K | Q4_0 |
 
+**WebGPU streaming** in model settings updates the chat every 3 seconds by default. Choose 1 or 5 seconds or turn streaming off. The last batch appears as soon as generation ends. Each model retains its own interval. To compare speeds, repeat the same prompt in new chats with identical context size and Thinking settings.
+
 After each WebGPU call, the panel shows statistics such as `pp 245.0 t/s   tg 18.4 t/s   cache 92%` below the composer.
 
 - **pp** measures new input tokens processed per second. **tg** measures output tokens generated per second.
@@ -421,7 +423,7 @@ Enter `{"n":4}` as test arguments. Expect `{"square":16}`. Use `{}` for a functi
 
 **Chat history and context compaction.** Autosave determines whether new chats are saved or temporary. Turning it off leaves saved chats in history. Automatic compaction starts at 80% context usage by default, or when there is too little space for a reply. The latest 10 messages are retained verbatim when space permits. The summary is capped at 8,192 tokens or a quarter of the context, whichever is smaller. Use `/compress` to apply the same rules manually. The original conversation remains visible. If compaction fails, the previous summary stays in place.
 
-**Loop protection.** Configure thresholds for repeated text, identical calls, recurring errors and alternating A/B calls. The first detection asks the model to change approach. The next stops execution. Transient server errors allow two additional attempts per request by default. A single generation times out after 600 seconds.
+**Loop protection.** Configure thresholds for repeated text, identical calls, recurring errors and alternating A/B calls. The first detection asks the model to change approach. The next stops execution. Transient server errors allow two additional attempts per request by default. The timeout defaults to 600 seconds. During streaming each batch of data, including reasoning and tool calls, restarts the countdown. Without streaming it covers the entire attempt. Set it between 1 and 21,600 seconds (6 hours) in Loop protection.
 
 **Web Search & Web Fetch.** Set result count, SafeSearch, region, language, date range and up to five search domains. Configure the minimum request interval and retries for temporary errors. The in-memory cache defaults to five minutes for searches and 15 minutes for pages. Switching chats, saving settings or closing the panel clears it. Cached reads require the same permissions.
 
