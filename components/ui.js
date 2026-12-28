@@ -13,7 +13,7 @@ function glyph(name) {
   const svg = document.createElementNS(ns, "svg"),
     use = document.createElementNS(ns, "use");
   svg.setAttribute("aria-hidden", "true");
-  use.setAttribute("href", "icons/lucide.svg#" + name);
+  use.setAttribute("href", new URL("../icons/lucide.svg#" + name, import.meta.url).href);
   svg.append(use);
   return svg;
 }

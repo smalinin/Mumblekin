@@ -34,7 +34,7 @@ try {
       { role: "user", content },
       { role: "assistant", content, interrupted: true },
       { role: "assistant", content: "a".repeat(4200) + "\n\n" + content +
-        "\n\n~~~svg\n<svg viewBox='0 0 20 20'><circle cx='10' cy='10' r='8'/></svg>\n~~~" },
+        "\n\n~~~svg\n<svg style='display:block;width:100%;height:auto'><circle cx='400' cy='250' r='120'/><text x='32' y='402'>June</text></svg>\n~~~" },
     ] });
   });
   const open = async () => {
@@ -56,8 +56,11 @@ try {
     return [origin, blocked, typeof globalThis.chrome?.runtime, getComputedStyle(body.querySelector("button")).color,
       await fetch("data:text/plain,test").then(() => false, () => true)];
   }), ["null", true, "undefined", "rgb(10, 20, 30)", true]);
-  assert.ok(Math.abs((await app.locator("iframe").boundingBox()).height - 760 * 0.8) < 1);
+  assert.ok(Math.abs((await app.locator("iframe").boundingBox()).height - 760 * 0.52) < 1);
   await view.locator("button").click();
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await app.locator('[title="Copy code"]').click();
+  assert.equal(await p.evaluate(() => navigator.clipboard.readText()), await app.locator("pre code").textContent());
   await controls.nth(1).click();
   assert.match(await app.locator("pre").innerText(), /onclick/);
   await controls.nth(0).click();
@@ -70,18 +73,28 @@ try {
   assert.equal(await view.locator("button").innerText(), "1");
   await full.click();
   await p.waitForSelector(".artifact:popover-open");
+  await controls.nth(5).click();
+  await view.locator("body[data-ready=yes]").waitFor();
+  assert.equal(await view.locator("button").innerText(), "0");
+  assert.ok(await app.evaluate(node => node.matches(":popover-open")));
   await controls.last().click();
-  await p.evaluate(() => Object.defineProperty(document, "fullscreenEnabled", { value: false }));
+  await p.evaluate(() => Object.defineProperty(chrome.tabs, "getCurrent", { value: async () => undefined }));
   const [popup] = await Promise.all([context.waitForEvent("page", { timeout: 6000 }), full.click()]);
   popup.setDefaultTimeout(5000);
   await popup.frameLocator("iframe").locator("body[data-ready=yes]").waitFor();
   assert.equal(await popup.locator("iframe").getAttribute("sandbox"), "allow-scripts");
-  await popup.locator("button").click();
+  await popup.waitForFunction(async () => (await chrome.windows.getCurrent()).state === "fullscreen");
+  await popup.locator('[title="Copy code"]').click();
+  assert.equal(await popup.evaluate(() => navigator.clipboard.readText()), await app.locator("pre code").textContent());
+  await popup.locator("button").last().click();
   await controls.nth(2).click();
   assert.equal(await app.locator("iframe").count(), 0);
   const chart = p.locator(".artifact").last();
   await chart.locator("button").first().click();
-  await chart.frameLocator("iframe").locator("circle").waitFor();
+  const plot = chart.frameLocator("iframe").locator("svg[viewBox]");
+  await plot.waitFor();
+  assert.ok(await plot.evaluate(svg =>
+    svg.querySelector("text").getBoundingClientRect().bottom <= svg.getBoundingClientRect().bottom));
   await p.reload();
   await p.waitForSelector(".welcome");
   await open();

@@ -36,6 +36,12 @@ export function artifacts(body) {
       frame = null;
       display("idle");
     });
+    const restart = button("repeat", tr("Restart at current size", "Перезапустить в текущем размере"), () => {
+      if (!frame) return;
+      const next = previewFrame(source, label);
+      frame.replaceWith(next);
+      frame = next;
+    });
     const expand = button("maximize", "", () => {
       if (card.matches(":popover-open")) card.hidePopover();
       else {
@@ -57,7 +63,10 @@ export function artifacts(body) {
     const fullscreen = button("expand", fullLabel, async () => {
       if (document.fullscreenElement === card) return document.exitFullscreen();
       restorePanel = card.matches(":popover-open");
-      if (document.fullscreenEnabled) {
+      // A sidebar can report fullscreenEnabled even though it cannot cover
+      // the browser window. Only request native fullscreen in an actual tab.
+      const tab = await chrome.tabs.getCurrent().catch(() => undefined);
+      if (tab && document.fullscreenEnabled) {
         if (restorePanel) card.hidePopover();
         try {
           await card.requestFullscreen();
@@ -67,7 +76,7 @@ export function artifacts(body) {
         }
       }
       try {
-        await openViewer(source, title, tr("Close", "Закрыть"));
+        await openViewer(source, title, tr("Close", "Закрыть"), tr("Copy code", "Копировать код"));
       } catch {
         if (!card.matches(":popover-open")) expand.click();
         warning.textContent = tr("Full screen unavailable in this browser.", "Полноэкранный режим недоступен.");
@@ -88,6 +97,7 @@ export function artifacts(body) {
       warning.hidden = !!frame;
       if (frame) frame.hidden = mode !== "preview";
       stop.hidden = !frame;
+      restart.hidden = mode !== "preview";
       fullscreen.hidden = mode !== "preview" && document.fullscreenElement !== card;
       preview.setAttribute("aria-pressed", String(mode === "preview"));
       showCode.setAttribute("aria-pressed", String(mode === "code"));
@@ -101,7 +111,14 @@ export function artifacts(body) {
       display("preview");
     };
     pre.replaceWith(card);
-    bar.append(heading, preview, showCode, stop, save, fullscreen, expand);
+    // Move the existing Markdown copy action out of the collapsible code pane.
+    const copy = pre.querySelector(":scope > button");
+    bar.append(heading, preview, showCode, stop, save, fullscreen, restart);
+    if (copy) {
+      icon(copy, "copy", tr("Copy code", "Копировать код"));
+      bar.append(copy);
+    }
+    bar.append(expand);
     card.append(bar, warning, pre);
     const snippet = code.classList.contains("language-html") && !/<(?:!doctype|html|body|script|svg|canvas|style)\b/i.test(source);
     display(snippet ? "code" : "idle");
