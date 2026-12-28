@@ -27,7 +27,7 @@ try {
   });
   const path = join(root, "manifest.json");
   const manifest = JSON.parse(await readFile(path));
-  manifest.host_permissions = ["http://127.0.0.1/*"];
+  manifest.host_permissions = ["http://127.0.0.1/*", "https://example.com/*"];
   await writeFile(path, JSON.stringify(manifest));
   context = await chromium.launchPersistentContext(join(tmp, "profile"), {
     channel: "chromium", headless: true,
@@ -115,6 +115,72 @@ try {
   await panel.waitForSelector(".task-card", { state: "detached" });
   assert.equal(requests.length, 2);
   console.log("Passed scheduling, pause, resume, model, history, editing, alarm without panel and deletion");
+  await panel.click("#taskClose");
+  const target = "https://example.com/quotes";
+  await panel.route(target, route => route.fulfill({
+    contentType: "text/html", body: "<main><p class='quote'>Price 10</p></main>",
+  }));
+  await worker.evaluate(target => {
+    globalThis.fixture = "<main><p class='quote'>Price 10</p><script>throw 1</script></main>";
+    const fetch = globalThis.fetch;
+    globalThis.fetch = (url, opts) => {
+      if (url !== target) return fetch(url, opts);
+      if (opts.credentials !== "omit" || opts.redirect !== "error") throw Error("unsafe request");
+      return Promise.resolve(new Response(globalThis.fixture, { headers: { "content-type": "text/html" } }));
+    };
+  }, target);
+  await panel.fill("#input", "/watch " + target + "#fragment");
+  await panel.click("#send");
+  await panel.waitForSelector("#watchFields:not([hidden])");
+  assert.equal(await panel.inputValue("#watchFields [name=url]"), target);
+  await panel.fill("#watchFields [name=selector]", ".quote");
+  await panel.click("#watchPreview");
+  await panel.getByText("Price 10", {exact:true}).waitFor();
+  await panel.click("#taskEditor .primary");
+  await panel.waitForSelector(".watch-baseline, #taskError:not(:empty), .task-failed");
+  assert.equal(await panel.innerText("#taskError"), "");
+  assert.equal(await panel.locator(".task-failed").count(), 0, await panel.innerText("#taskList"));
+  const watch = panel.locator(".task-card");
+  const check = async (html, state, n) => {
+    await worker.evaluate(html => { globalThis.fixture = html; },html);
+    await watch.getByText("Check now", {exact:true}).click();
+    await panel.waitForFunction(async n => {
+      const t = (await chrome.storage.local.get("scheduledTasks")).scheduledTasks[0];
+      return !t.running && t.runs.length === n;
+    },n);
+    await watch.locator(state).waitFor();
+  };
+  await check("<header>New</header><div class='quote'> Price    10 </div>", ".watch-unchanged", 2);
+  assert.equal(await worker.evaluate(() => chrome.action.getBadgeText({})), "");
+  await check("<div>not found</div>", ".task-failed", 3);
+  await check("<div class='quote'>Price 25</div>", ".watch-changed", 4);
+  assert.equal(await worker.evaluate(() => chrome.action.getBadgeText({})), "!");
+  await watch.locator(".watch-history > summary").click();
+  assert.equal(await watch.locator("del").innerText(), "10");
+  assert.equal(await watch.locator("ins").innerText(), "25");
+  const id = await worker.evaluate(async () => (await chrome.storage.local.get("scheduledTasks")).scheduledTasks[0].id);
+  await panel.close();
+  await worker.evaluate(async () => {
+    globalThis.fixture = "<div class='quote'>Price 37</div>";
+    const { scheduledTasks } = await chrome.storage.local.get("scheduledTasks");
+    scheduledTasks[0].next = Date.now() + 1000;
+    await chrome.storage.local.set({ scheduledTasks });
+    await chrome.alarms.create("mumblekin.tasks", { when: Date.now() + 1200 });
+  });
+  await new Promise(resolve => setTimeout(resolve, 3000));
+  const reopened = await context.newPage();
+  reopened.setDefaultTimeout(6000);
+  await reopened.goto(url);
+  await reopened.click("#tasks");
+  await reopened.click(".watch-history > summary");
+  assert.equal(await reopened.locator("ins").first().innerText(), "37");
+  assert.equal(await reopened.locator("del").first().innerText(), "25");
+  await reopened.click('.task-card [title="Delete"]');
+  await reopened.getByText("Delete task?", {exact:true}).click();
+  await reopened.waitForSelector(".task-card", {state:"detached"});
+  assert.ok(await reopened.evaluate(async id => !(await (await import("./lib/browser/store.js")).getWatch(id)), id));
+  assert.equal(requests.length, 2);
+  console.log("Passed /watch, text preview, offscreen DOM extraction, selector failure, badges, diff and deletion");
 } finally {
   await context?.close();
   server.close();

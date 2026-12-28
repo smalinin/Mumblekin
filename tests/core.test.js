@@ -1125,3 +1125,25 @@ test("calendar tasks retain local times, skip weekends and advance across clock 
   assert.equal(nextRun({ ...task, repeat: "daily" }, local(7)), local(8));
   assert.equal(taskFields({ ...task, start: local(7) }, local(6)).next, local(9));
 });
+
+import { normalizeText, difference } from "../lib/browser/monitor-text.js";
+
+test("monitor compares normalized text and keeps excerpts bounded", () => {
+  assert.equal(normalizeText("  Price\t 10  \n\n  USD "), "Price 10\nUSD");
+  assert.throws(() => normalizeText("    "), /watchEmpty/);
+  assert.throws(() => normalizeText("a".repeat(200001)), /watchLarge/);
+  assert.equal(difference("One\ntwo", "One two"), null);
+  const delta = difference("Price 10 USD", "Price 25 USD");
+  assert.deepEqual([delta.prefix, delta.before, delta.after, delta.suffix], ["Price ", "10", "25", " USD"]);
+  assert.equal(difference("ab", "aXb").after, "X");
+  assert.equal(difference("aXb", "ab").before, "X");
+  const large = difference("X".repeat(10000), "Y".repeat(10000));
+  assert.ok(large.shortened && large.after.length < 2500);
+});
+
+test("page watches use scheduler intervals without an AI prompt", () => {
+  const watch = taskFields({kind:"watch", title:"Price", start:1000, repeat:"interval", minutes:5}, 0);
+  assert.equal(watch.next, 1000);
+  assert.equal(nextRun(watch, 1000), 301000);
+  assert.equal(watch.prompt, "");
+});

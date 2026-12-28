@@ -496,12 +496,12 @@ async function send(replay) {
     status(tr("Enter a direct tool command", "Введите прямую команду инструмента"));
     return;
   }
-  if (cmd?.name === "tasks") {
+  if (cmd?.name === "tasks" || cmd?.name === "watch") {
     commands.close();
     input.value = "";
     blocks.clear();
     resize();
-    openTasks(cmd.arg);
+    openTasks(cmd.arg, cmd.name === "watch");
     return;
   }
   if (["memory", "remember", "skill"].includes(cmd?.name)) {
