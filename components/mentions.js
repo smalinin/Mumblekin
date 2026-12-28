@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-import { $, el, approve } from "./ui.js";
+import { $, el, approve, chatApprover } from "./ui.js";
 import { pageAddress, snapshot } from "../lib/browser/tab.js";
 import { originsFor } from "../lib/browser/network.js";
 import { tr } from "../lib/ai/web-client.js";
@@ -14,7 +14,8 @@ export function mentionAt(value, caret) {
 export function mentions(input, cfg, resize, report) {
   const menu = $("mentionMenu"),
     chips = $("tabChips");
-  const permitted = () => cfg.enabled.includes("read_current_tab") && roleAllows(cfg, "read_current_tab");
+  const permitted = () =>
+    cfg.mentionsEnabled && cfg.enabled.includes("read_current_tab") && roleAllows(cfg, "read_current_tab");
   const access = { permissions: ["tabs"] };
   let selected = [],
     index = 0,
@@ -81,7 +82,8 @@ export function mentions(input, cfg, resize, report) {
           }
         },
       );
-    else if (selected.length >= 4) option(tr("Up to four tabs", "До четырёх вкладок"), "", close);
+    else if (selected.length >= cfg.mentionCount)
+      option(tr("Tab limit", "Лимит вкладок") + " · " + cfg.mentionCount, "", close);
     else
       for (const tab of tabs) {
         const address = pageAddress(tab);
@@ -127,6 +129,7 @@ export function mentions(input, cfg, resize, report) {
   );
   async function read(signal) {
     const pages = [];
+    if (selected.length > cfg.mentionCount) throw Error(tr("Remove extra tabs", "Уберите лишние вкладки"));
     for (const item of selected) {
       if (!permitted()) throw Error(tr("Enable read_current_tab", "Включите read_current_tab"));
       const verify = async () => {
@@ -158,15 +161,24 @@ export function mentions(input, cfg, resize, report) {
       const page = {
         title: result.title,
         url: result.url,
-        text: result.text.slice(0, 12000),
-        truncated: result.text.length > 12000,
+        text: result.text.slice(0, cfg.mentionSize),
+        truncated: result.text.length > cfg.mentionSize,
       };
-      await approve(
+      const origin = new URL(item.url).origin;
+      const recipient = cfg.provider === "browser" ? { ...cfg, base: "WebGPU" } : cfg;
+      const share = chatApprover(recipient, { origin }, signal);
+      if (!cfg.mentionUrl) {
+        delete page.url;
+        if (!page.title || page.title.includes(item.address) || /^https?:\/\//i.test(page.title))
+          page.title = "Tab " + (pages.length + 1);
+      }
+      await share(
         "@ " + tr("Share tab", "Передать вкладку"),
-        page.title + "\n" + page.url + "\n\n" + page.text,
+        page.title + "\n" + item.address + "\n\n" + page.text,
         undefined,
-        cfg.provider === "browser" ? "WebGPU" : cfg.base,
         signal,
+        undefined,
+        cfg.mentionConfirm === "chat" ? { mention: true, origin } : undefined,
       );
       await verify();
       pages.push(page);

@@ -16,6 +16,29 @@ const server = createServer(async (req, res) => {
     const body = JSON.parse(raw);
     requests.push(body.messages.at(-1).content);
     res.writeHead(200, { "content-type": "application/json" });
+    if (body.tools?.some((t) => t.function.name === "save_memory") && body.messages.at(-1).role === "user") {
+      const text = body.messages.at(-1).content.endsWith("I like tea") ? "I like tea" : "I prefer coffee";
+      res.end(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                role: "assistant",
+                content: "",
+                tool_calls: [
+                  {
+                    id: "note",
+                    type: "function",
+                    function: { name: "save_memory", arguments: JSON.stringify({ text }) },
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      );
+      return;
+    }
     res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: "OK" } }] }));
   } else {
     res.writeHead(200, { "content-type": "text/html" });
@@ -155,6 +178,120 @@ try {
   await p.waitForSelector(".assistant");
   assert.equal(requests[4], "Clean");
   assert.ok(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
+  await p.click("#new");
+  await send("Remember I like tea");
+  await p.waitForSelector("#permission[open]");
+  assert.equal(await p.innerText("#action"), "save_memory");
+  assert.equal(await p.isVisible("#allowSession"), false);
+  await p.click("#deny");
+  await p.waitForSelector(".assistant");
+  const notes = () =>
+    worker.evaluate(async () =>
+      (await chrome.storage.local.get("assistantLibrary")).assistantLibrary.filter(
+        (r) => r.kind === "memory",
+      ),
+    );
+  assert.equal((await notes()).length, 0);
+  await p.click("#settings");
+  const group = async (id) => p.click('[data-group="' + id + '"] > summary');
+  await group("memory");
+  assert.equal(await p.inputValue("[name=memoryTotal]"), "8000");
+  await p.selectOption("[name=memorySuggest]", "true");
+  await group("skills");
+  await p.selectOption("[name=skillSticky]", "true");
+  await p.selectOption("[name=skillAuto]", "true");
+  await p.click("#manageSkills");
+  await p.getByText("Compare sources", { exact: true }).click();
+  await p.fill("#itemText", "This is an override");
+  await p.click("#libraryBody .primary");
+  await p.locator(".library-row").filter({ hasText: "Compare sources" }).getByText("Reset").click();
+  await p.waitForFunction(
+    () =>
+      ![...document.querySelectorAll(".library-row button")].some((b) => b.title === "This is an override"),
+  );
+  await p.click("#closeLibrary");
+  await group("automation");
+  await p.selectOption("[name=mentionUrl]", "false");
+  await p.selectOption("[name=mentionConfirm]", "chat");
+  await p.click("#saveConfig");
+  await p.waitForSelector("#options", { state: "hidden" });
+  await p.reload();
+  await p.waitForSelector(".welcome");
+  await send("I prefer coffee");
+  await p.waitForSelector("#permission[open]");
+  assert.ok((await p.innerText("#preview")).includes("I prefer coffee"));
+  assert.equal((await notes()).length, 0);
+  await p.click("#allow");
+  await p.waitForSelector(".assistant");
+  assert.equal((await notes())[0].text, "I prefer coffee");
+  await p.click("#settings");
+  await p.click("#settingsExport");
+  assert.equal(await p.isChecked("#transferSections [value=memory]"), false);
+  await p.check("#transferSections [value=memory]");
+  const downloaded = p.waitForEvent("download");
+  await p.click("#transferApply");
+  const sections = JSON.parse(await readFile(await (await downloaded).path())).sections;
+  assert.equal(sections.memory[0].text, "I prefer coffee");
+  assert.equal(sections.skills.length, 1);
+  assert.equal(sections.personal.mentionUrl, false);
+  await group("memory");
+  await p.selectOption("[name=memorySuggest]", "false");
+  await p.click("#saveConfig");
+  await p.waitForSelector("#options", { state: "hidden" });
+  await p.click("#new");
+  await send("/skill Compare");
+  await send("/skill Code review");
+  assert.equal(await p.locator(".context-chips button:visible").count(), 2);
+  for (const word of ["changed", "beta"]) {
+    await p.fill("#input", "Summarize @" + word);
+    await p.waitForSelector("#mentionMenu [role=option]");
+    await p.press("#input", "Enter");
+  }
+  await p.click("#send");
+  await p.click("#allowSession");
+  await p.waitForSelector(".assistant");
+  const last = requests.at(-1);
+  for (const phrase of [
+    "Compare the facts",
+    "Review the supplied code",
+    "Give the main point",
+    "Only visible /changed",
+    "Only visible /beta",
+    "I prefer coffee",
+  ])
+    assert.ok(last.includes(phrase), phrase);
+  assert.ok(!last.includes(origin));
+  assert.equal(await p.locator(".context-chips button:visible").count(), 2);
+  await p.click("#new");
+  assert.equal(await p.locator(".context-chips button:visible").count(), 0);
+  await p.click("#settings");
+  await p.setInputFiles("#settingsFile", {
+    name: "restore.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({
+        format: "dude-mumblekin-settings",
+        version: 1,
+        sections: { memory: sections.memory },
+      }),
+    ),
+  });
+  await p.waitForSelector("#transfer[open]");
+  assert.equal(await p.isChecked("#transferSections [value=memory]"), false);
+  await p.check("#transferSections [value=memory]");
+  await p.selectOption("#transferMode", "replace");
+  p.once("dialog", (d) => d.accept());
+  const backup = p.waitForEvent("download");
+  await p.click("#transferApply");
+  assert.equal(
+    JSON.parse(await readFile(await (await backup).path())).sections.memory[0].text,
+    "I prefer coffee",
+  );
+  await p.waitForSelector("#options", { state: "hidden" });
+  assert.equal((await notes())[0].enabled, false);
+  console.log(
+    "Passed: settings, save_memory confirmation and refusal, sticky and automatic skills, built-in reset, JSON, tab grants and hidden URLs",
+  );
   console.log("Passed: persistent memory, temporary chat, skill, two tab references, approval and denial");
 } finally {
   await context?.close();

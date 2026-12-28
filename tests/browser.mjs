@@ -973,7 +973,7 @@ try {
   assert.deepEqual(network, [["run_javascript", "JavaScript · HTTPS GET"], "=> Source body"]);
   const click = (id) => panel.locator("#" + id).click();
   await click("settings");
-  assert.equal(await panel.locator("#config .ai-section > summary .ai-section-icon svg").count(), 12);
+  assert.equal(await panel.locator("#config .ai-section > summary .ai-section-icon svg").count(), 14);
   await panel.click('[data-group="collection"] > summary');
   await click("aiCollectionAddGroup");
   await panel.fill("#aiCollectionTitle", "Test Group");

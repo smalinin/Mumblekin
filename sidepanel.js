@@ -117,7 +117,7 @@ function message(entry, preview = entry.content) {
     el("b", entry.role === "user" ? tr("You", "Вы") : "Dude Mumblekin"),
     copy(() => entry.content),
   );
-  if (!session.temporary) {
+  if (cfg.memoryEnabled && !session.temporary) {
     const remember = button("bookmark", tr("Save to memory", "Сохранить в память"), () => {
       const selection = window.getSelection();
       const excerpt =
@@ -137,7 +137,9 @@ function message(entry, preview = entry.content) {
     row.append(...entry.images.map(picture));
     block.append(row);
   }
-  if (entry.sources?.length) block.append(el("small", entry.sources.join(" · ")));
+  const labels = [...(entry.sources || []).filter((s) => cfg.skillShow || !s.startsWith("✦ "))];
+  if (cfg.memoryShow && entry.notes) labels.push(...entry.notes.map((title) => "🔖 " + title));
+  if (labels.length) block.append(el("small", labels.join(" · ")));
   block.append(body);
   if (entry.role === "user") messageActions(block, body, entry, cfg, send, !!controller);
   chat.append(block);
@@ -158,7 +160,7 @@ let live;
 function meter() {
   const draft = blocks.value().trimStart();
   const stats =
-    live || usage(session, cfg, !blocks.count && draft.startsWith("/") ? "" : draft, notebook.context());
+    live || usage(session, cfg, !blocks.count && draft.startsWith("/") ? "" : draft, notebook.context(draft));
   if (!live && photos.items.length) {
     stats.used += photos.items.length * 1024;
     stats.estimated = true;
@@ -341,8 +343,9 @@ const commands = attachCommands(cfg, input, resize, send);
 const notebook = await library(
   cfg,
   () => session,
-  () => {
+  (selection) => {
     session.tokenUsage = null;
+    if (selection && session.entries.length && !session.temporary) save(session)?.catch(report);
     meter();
   },
 );
@@ -384,9 +387,11 @@ function busy(value) {
     "capture",
   ])
     $(id).disabled = value;
-  if (!value) references.render();
+
   icon($("send"), value ? "stop" : "send", value ? tr("Stop", "Остановить") : tr("Send", "Отправить"));
   $("send").classList.toggle("running", value);
+  notebook.render();
+  references.render();
   for (const edit of document.querySelectorAll(
     ".save-memory,#tabChips button,.draft-actions button,#attachments button,.message-actions button,.message-editor button,.message-editor textarea",
   ))
@@ -441,7 +446,7 @@ async function send(replay) {
         ? tr("Describe the images.", "Опиши изображения.")
         : references.count
           ? tr("Summarize the referenced tabs.", "Перескажи выбранные вкладки.")
-          : notebook.context().skill
+          : notebook.context().skills.length
             ? tr("Run the selected skill.", "Выполни выбранный навык.")
             : "");
   if (!prompt) return;
@@ -473,6 +478,8 @@ async function send(replay) {
     return;
   }
   if (["memory", "remember", "skill"].includes(cmd?.name)) {
+    if (cmd.name === "skill" ? !cfg.skillsEnabled : !cfg.memoryEnabled)
+      return status(tr("Disabled in settings", "Отключено в настройках"));
     if (cmd.name === "memory" && cmd.arg)
       return status(tr("This command takes no arguments", "Команда без параметров"));
     if (cmd.name === "remember" && session.temporary)
@@ -481,8 +488,8 @@ async function send(replay) {
       return status(
         tr("Unknown or disabled skill. Use /skill", "Навык не найден или отключён. Введите /skill"),
       );
-    if (cmd.arg.length > 1500)
-      return status(tr("Memory limit: 1,500 characters", "Лимит записи — 1 500 символов"));
+    if (cmd.name === "remember" && cmd.arg.length > cfg.memorySize)
+      return status(tr("Note size limit", "Лимит записи") + " · " + cfg.memorySize);
     commands.close();
     input.value = "";
     blocks.clear();
@@ -680,8 +687,9 @@ async function send(replay) {
     tab = await bindTab();
     if (!(await permission)) throw Error(tr("Model access declined", "Нет доступа к модели"));
     signal.throwIfAborted();
-    const personal = notebook.context();
-    if (replay || manual) personal.skill = undefined;
+    const allowProposal = !replay && !manual && !blocks.count;
+    const personal = notebook.context(prompt);
+    if (replay || manual) personal.skills = [];
     if (!replay && !manual) personal.pages = await references.read(signal);
     signal.throwIfAborted();
     if (cfg.provider === "browser") await loadModel(signal);
@@ -698,13 +706,14 @@ async function send(replay) {
       session.model = cfg.model;
       session.base = cfg.base;
       const sources = [
-        ...(personal.skill ? ["✦ " + personal.skill.title] : []),
+        ...personal.skills.map((s) => "✦ " + s.title),
         ...(personal.pages || []).map((page) => "@" + page.title),
       ];
       append({
         role: "user",
         content: prompt,
         ...(sources.length ? { sources } : {}),
+        ...(cfg.memoryShow && personal.memory.length ? { notes: personal.memory.map((n) => n.title) } : {}),
         ...(images.length ? { images } : {}),
       });
       if (!replay) {
@@ -718,6 +727,7 @@ async function send(replay) {
     showStats();
     const compressed = await runAgent({
       personal,
+      propose: allowProposal ? notebook.propose : undefined,
       web,
       onStats: showStats,
       onRoute: toolCount,
@@ -866,6 +876,7 @@ async function history() {
         if (item.id === session.id) {
           clearGrants();
           session = fresh(!cfg.saveHistory);
+          references.clear();
           blocks.clear();
           photos.clear();
           render();
@@ -934,6 +945,11 @@ document
   .querySelectorAll("[data-close]")
   .forEach((btn) => (btn.onclick = () => btn.closest("dialog").close()));
 function applySettings() {
+  if (!cfg.mentionsEnabled) references.clear();
+  if (!cfg.skillSticky || !cfg.skillsEnabled) delete session.skillIds;
+  else session.skillIds = notebook.context().skills.map((s) => s.id);
+  if (!session.temporary && session.entries.length) save(session)?.catch(report);
+  session.tokenUsage = null;
   if (!cfg.routerRemember || session.routing?.role !== cfg.role || session.routing?.mode !== cfg.routerMode)
     delete session.routing;
   clearGrants();

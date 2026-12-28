@@ -859,7 +859,7 @@ test("memory is endpoint-specific, temporary chats ignore it and skills require 
   };
   const skill = { kind: "skill", id: "two", title: "Report", text: "Format a report", enabled: true };
   const items = [note, skill, { ...note, id: "three", title: "Other", enabled: false, text: "Disabled" }];
-  assert.deepEqual(personalContext(items, cfg, {}, "two"), { memory: [note], skill });
+  assert.deepEqual(personalContext(items, cfg, {}, ["two"]), { memory: [note], skills: [skill] });
   for (const other of [{ provider: "browser" }, { base: "http://localhost:8080/v2" }])
     assert.equal(contextualPrompt("hi", personalContext(items, other, {})), "hi");
   assert.equal(contextualPrompt("hi", personalContext(items, cfg, { temporary: true })), "hi");
@@ -873,4 +873,70 @@ test("mentions at the caret exclude email addresses and direct commands", () => 
   assert.deepEqual(mentionAt("Compare @MoEx now", 13), { start: 8, end: 13, filter: "moex" });
   for (const text of ["x@example", "/js @tab", "https://u@host", "word @tab "])
     assert.equal(mentionAt(text, text.length), null);
+});
+
+import { personalSettings, personalDefaults } from "../lib/ai/personal-settings.js";
+import { memoryTool, withBuiltins } from "../lib/ai/personal.js";
+import { importLibrary } from "../lib/browser/settings-file.js";
+
+test("personal limits, shared notebook and agent eligibility", () => {
+  const cfg = { ...personalDefaults, base: "https://model.example", role: "agent", memoryTotal: 150 };
+  const note = {
+    kind: "memory",
+    enabled: true,
+    title: "One",
+    text: "X".repeat(120),
+    scope: cfg.base,
+    id: "1",
+  };
+  const two = { ...note, id: "2", title: "Two" };
+  const rows = [note, two, { ...note, id: "3", scope: "shared" }];
+  assert.deepEqual(personalContext(rows, cfg, {}).memory, [note]);
+  assert.deepEqual(personalContext(rows, { ...cfg, memoryShared: true }, {}).memory, [rows[2]]);
+  assert.throws(() => validateItem(two, [note], cfg));
+  for (const field of [{ memoryEnabled: false }, { memorySize: 100 }]) {
+    assert.deepEqual(personalContext(rows, { ...cfg, ...field }, {}).memory, []);
+  }
+  assert.equal(memoryTool(cfg, {}, "hello"), undefined);
+  assert.ok(memoryTool(cfg, {}, "Запомни мой выбор"));
+  assert.ok(memoryTool({ ...cfg, memorySuggest: true }, {}, "I prefer tea"));
+  for (const field of [{ memoryEnabled: false }, { role: "chat" }, { memoryAgent: false }])
+    assert.equal(memoryTool({ ...cfg, ...field }, {}, "Remember this"), undefined);
+  assert.equal(memoryTool(cfg, { temporary: true }, "Remember this"), undefined);
+  assert.throws(() => personalSettings({ mentionConfirm: "never" }));
+  assert.throws(() => personalSettings({ mentionCount: 13 }));
+  assert.throws(() => personalSettings({ skillCount: 0 }));
+});
+test("manual skills precede automatic matches and respect settings", () => {
+  const rows = withBuiltins([]);
+  const ids = ["builtin-review", "builtin-compare"];
+  const match = (opts) =>
+    personalContext(rows, { ...personalDefaults, skillAuto: true, ...opts }, {}, ids, "Summarize").skills.map(
+      (r) => r.id,
+    );
+  assert.deepEqual(match({}), [...ids, "builtin-summary"]);
+  assert.deepEqual(match({ skillCount: 1 }), ids.slice(0, 1));
+  assert.deepEqual(match({ skillsEnabled: false }), []);
+  assert.deepEqual(match({ skillAuto: false }), ids);
+});
+test("personal transfer validates sections, disables imported entries and isolates replacements", () => {
+  const local = { kind: "memory", id: "old", scope: "shared", title: "One", text: "local", enabled: true };
+  const picked = parseSettings(
+    settingsFile({
+      memory: [{ ...local, text: "new" }],
+      skills: [{ ...local, id: "builtin-review" }],
+      personal: { memorySize: 500 },
+    }),
+  );
+  assert.equal(picked.personal.memorySize, 500);
+  const merged = importLibrary([local], picked, false);
+  assert.equal(merged[0], local);
+  assert.equal(merged[1].enabled, false);
+  assert.equal(merged[1].id, "builtin-review");
+  const replaced = importLibrary(merged, { memory: picked.memory }, true);
+  assert.equal(replaced[0], merged[1]);
+  assert.equal(replaced[1].enabled, false);
+  assert.equal(replaced[1].text, "new");
+  assert.throws(() => parseSettings(settingsFile({ memory: [{ ...local, scope: "javascript:foo" }] })));
+  assert.throws(() => parseSettings(settingsFile({ skills: [{ ...local, text: "x".repeat(48001) }] })));
 });

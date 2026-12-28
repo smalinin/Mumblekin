@@ -65,6 +65,7 @@ function permissionScope(cfg, tab, name, url, access) {
   }
   if (name === "read_current_tab" && /^https?:/.test(tab?.origin))
     return { group: "read", target: tab.origin };
+  if (access?.mention) return { group: "read", target: access.origin, caller: "mention" };
   if (access) {
     const target = [...new Set([tab.origin, access.origin])].join(" → ");
     if (access.read) return { group: "read", target, preference: cfg.pageConsent, caller: access.caller };
@@ -148,6 +149,11 @@ export function approve(name, detail, url, base, signal, direct = false, image, 
         "The model will receive the result. Chrome may remember site access.",
         "Модель получит результат. Chrome может сохранить доступ к сайту.",
       );
+  if (name === "save_memory")
+    $("warning").textContent = tr(
+      "Save this note locally? Enabled notes are sent with future requests. Do not store secrets.",
+      "Сохранить запись локально? Она будет передаваться со следующими запросами. Не сохраняйте секреты.",
+    );
   if (script)
     $("warning").textContent = tr(
       "Review the code. Allowing this chat runs future scripts without review until you switch chats, save settings or close this panel.",

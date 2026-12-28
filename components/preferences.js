@@ -6,6 +6,7 @@ import { webFields, readWebSettings } from "../lib/ai/web-settings.js";
 import { attachCollection } from "../lib/ai/prompt-collection.js";
 import { trustedHosts } from "../lib/tools/sandbox.js";
 
+import { personalDefaults, personalSettings, personalLimits } from "../lib/ai/personal-settings.js";
 const historyDefaults = {
   saveHistory: true,
   autoCompact: true,
@@ -15,6 +16,7 @@ const historyDefaults = {
 };
 export const preferences = {
   ...historyDefaults,
+  ...personalDefaults,
   ...webDefaults,
   ...guardSettings(),
   jsNetwork: false,
@@ -25,6 +27,7 @@ export function extraSettings(cfg) {
   const form = $("config"),
     fields = form.elements;
   let collection;
+  for (const [key, [min, max]] of Object.entries(personalLimits)) Object.assign(fields[key], { min, max });
   const network = fields.jsNetwork;
   network.onchange = () => {
     if (
@@ -58,6 +61,7 @@ export function extraSettings(cfg) {
       const raw = Object.fromEntries(new FormData(form));
       const result = {
         collection: edits,
+        ...personalSettings(raw, true),
         ...guardSettings(raw),
         ...readWebSettings(raw),
         jsNetwork: raw.jsNetwork === "true",

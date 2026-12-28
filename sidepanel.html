@@ -335,6 +335,31 @@
                 id="revokePage"
                 data-i="Reset read grants|Сбросить разрешения на чтение"
               ></button>
+              <label
+                ><span data-i="Allow @tab mentions|Разрешить упоминания вкладок через @"></span
+                ><select name="mentionsEnabled">
+                  <option value="true" data-i="On|Вкл."></option>
+                  <option value="false" data-i="Off|Выкл."></option></select></label
+              ><label
+                ><span data-i="Maximum tabs|Максимум вкладок"></span
+                ><input type="number" required name="mentionCount" /></label
+              ><label
+                ><span data-i="Characters per tab|Символов с одной вкладки"></span
+                ><input type="number" required name="mentionSize" /></label
+              ><label
+                ><span data-i="Confirm sharing|Подтверждение передачи"></span
+                ><select name="mentionConfirm">
+                  <option value="always" data-i="Always|Всегда"></option>
+                  <option
+                    value="chat"
+                    data-i="Offer approval per site for this chat|Предлагать разрешение для сайта на время чата"
+                  ></option></select></label
+              ><label
+                ><span data-i="Include tab URL with text|Передавать адрес вкладки вместе с текстом"></span
+                ><select name="mentionUrl">
+                  <option value="true" data-i="On|Вкл."></option>
+                  <option value="false" data-i="Off|Выкл."></option></select
+              ></label>
               <div id="automationTools"></div>
             </div>
           </details>
@@ -353,6 +378,85 @@
             <summary><b data-i="Prompt collection|Коллекция промптов"></b></summary>
             <div class="ai-section-body">
               <div id="collection"></div>
+            </div>
+          </details>
+          <details class="ai-section" data-group="memory" data-glyph="bookmark">
+            <summary><b data-i="Persistent memory|Постоянная память"></b></summary>
+            <div class="ai-section-body">
+              <label
+                ><span data-i="Use memory|Использовать память"></span
+                ><select name="memoryEnabled">
+                  <option value="true" data-i="On|Вкл."></option>
+                  <option value="false" data-i="Off|Выкл."></option></select></label
+              ><label
+                ><span
+                  data-i="Allow agent to save with confirmation|Разрешить агенту сохранять с подтверждением"
+                ></span
+                ><select name="memoryAgent">
+                  <option value="true" data-i="On|Вкл."></option>
+                  <option value="false" data-i="Off|Выкл."></option></select></label
+              ><label
+                ><span
+                  data-i="Suggest saving preferences automatically|Автоматически предлагать запоминание"
+                ></span
+                ><select name="memorySuggest">
+                  <option value="true" data-i="On|Вкл."></option>
+                  <option value="false" data-i="Off|Выкл."></option></select></label
+              ><small
+                data-i="Agent only. Each note requires approval. Temporary chats ignore memory.|Только в роли агента. Каждая запись требует подтверждения. Во временных чатах память отключена."
+              ></small
+              ><label
+                ><span data-i="Shared notebook for all models|Общая память для всех моделей"></span
+                ><select name="memoryShared">
+                  <option value="true" data-i="On|Вкл."></option>
+                  <option value="false" data-i="Off|Выкл."></option></select></label
+              ><small
+                data-i="Uses a separate list instead of endpoint notes. Save settings before managing it.|Отдельный список для всех моделей. Сначала сохраните настройки, затем откройте список."
+              ></small
+              ><label
+                ><span data-i="Characters per note|Символов в записи"></span
+                ><input type="number" required name="memorySize" /></label
+              ><label
+                ><span data-i="Total characters in enabled notes|Всего символов во включённых записях"></span
+                ><input type="number" required name="memoryTotal" /></label
+              ><label
+                ><span data-i="Show used notes in chat|Показывать использованные записи в чате"></span
+                ><select name="memoryShow">
+                  <option value="true" data-i="On|Вкл."></option>
+                  <option value="false" data-i="Off|Выкл."></option></select></label
+              ><button type="button" id="manageMemory" data-i="Manage notes|Управление записями"></button>
+            </div>
+          </details>
+          <details class="ai-section" data-group="skills" data-glyph="layers-2">
+            <summary><b data-i="Skills|Навыки (Skills)"></b></summary>
+            <div class="ai-section-body">
+              <label
+                ><span data-i="Use skills|Использовать навыки"></span
+                ><select name="skillsEnabled">
+                  <option value="true" data-i="On|Вкл."></option>
+                  <option value="false" data-i="Off|Выкл."></option></select></label
+              ><label
+                ><span data-i="Match skills by keywords|Автоподбор навыков по ключевым словам"></span
+                ><select name="skillAuto">
+                  <option value="true" data-i="On|Вкл."></option>
+                  <option value="false" data-i="Off|Выкл."></option></select></label
+              ><label
+                ><span data-i="Maximum active skills|Максимум активных навыков"></span
+                ><input type="number" required name="skillCount" /></label
+              ><label
+                ><span data-i="Characters per skill|Символов в навыке"></span
+                ><input type="number" required name="skillSize" /></label
+              ><label
+                ><span data-i="Keep selected skills in this chat|Сохранять выбор в рамках чата"></span
+                ><select name="skillSticky">
+                  <option value="true" data-i="On|Вкл."></option>
+                  <option value="false" data-i="Off|Выкл."></option></select></label
+              ><label
+                ><span data-i="Show applied skills in chat|Показывать применённые навыки в чате"></span
+                ><select name="skillShow">
+                  <option value="true" data-i="On|Вкл."></option>
+                  <option value="false" data-i="Off|Выкл."></option></select></label
+              ><button type="button" id="manageSkills" data-i="Manage skills|Управление навыками"></button>
             </div>
           </details>
           <details class="ai-section" data-group="compact" data-glyph="shrink">
@@ -447,16 +551,16 @@
       <select id="transferMode" aria-label="Prompts / JS">
         <option
           value="merge"
-          data-i="Merge prompts and tools · keep local conflicts|Объединить · при совпадении оставить местные"
+          data-i="Merge collections · keep local conflicts|Объединить · при совпадении оставить местные"
         ></option>
         <option
           value="replace"
-          data-i="Replace selected prompts and tools|Заменить выбранные промпты и инструменты"
+          data-i="Replace selected collections|Заменить выбранные коллекции"
         ></option>
       </select>
       <small
         id="importNote"
-        data-i="Other selected settings are replaced. Imported JS starts disabled without network or page access. Review the model endpoint. Unsaved settings edits will be lost.|Остальные выбранные настройки заменяются. Импортированный JS выключен, без доступа к сети и странице. Проверьте адрес модели. Несохранённые изменения настроек будут потеряны."
+        data-i="Imported notes and skills start disabled. Other selected settings are replaced. Imported JS starts disabled without network or page access. Review the model endpoint. Unsaved settings edits will be lost.|Новые записи памяти и навыки отключены при импорте. Остальные выбранные настройки заменяются. Импортированный JS выключен, без доступа к сети и странице. Проверьте адрес модели. Несохранённые изменения настроек будут потеряны."
       ></small>
       <p role="status" id="transferError"></p>
       <div class="buttons">
