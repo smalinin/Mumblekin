@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+import { ask } from "./confirmation.js";
 import { $ } from "./ui.js";
 import { guardFields, guardSettings } from "../lib/ai/guard.js";
 import { tr, webDefaults } from "../lib/ai/web-client.js";
@@ -32,17 +33,21 @@ export function extraSettings(cfg) {
   let collection;
   for (const [key, [min, max]] of Object.entries(personalLimits)) Object.assign(fields[key], { min, max });
   const network = fields.jsNetwork;
-  network.onchange = () => {
-    if (
-      network.value === "true" &&
-      !confirm(
-        tr(
-          "JavaScript could send private data in URLs or access internal resources. Only allow code and domains you trust. Enable HTTPS GET?",
-          "Код может передать личные данные в URL или обратиться к внутренним ресурсам сети. Разрешайте только проверенный код и домены. Включить HTTPS GET?",
-        ),
-      )
-    )
-      network.value = "false";
+  network.onchange = async () => {
+    if (network.value !== "true") return;
+    network.value = "false";
+    const allow = await ask({
+      title: tr("Allow HTTPS GET?", "Разрешить HTTPS GET?"),
+      details: [tr(
+        "JavaScript could send private data in URLs or access internal resources. Only allow code and domains you trust.",
+        "Код может передать личные данные в URL или обратиться к внутренним ресурсам сети. Разрешайте только проверенный код и домены.",
+      )],
+      action: tr("Allow", "Разрешить"),
+    });
+    if (allow) {
+      network.value = "true";
+      network.dispatchEvent(new Event("input", { bubbles: true }));
+    }
   };
   return {
     open() {

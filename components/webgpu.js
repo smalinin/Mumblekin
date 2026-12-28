@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+import { ask } from "./confirmation.js";
 import { $ } from "./ui.js";
 import { tr } from "../lib/ai/web-client.js";
 import {
@@ -141,9 +142,16 @@ export function webgpu(cfg, fields) {
     refreshCache();
   };
   $("gpuDelete").onclick = async () => {
-    if (!confirm(tr("Delete cached model?", "Удалить модель из кеша?"))) return;
+    const id = model;
+    const remove = await ask({
+      title: tr("Delete cached model?", "Удалить модель из кеша?"),
+      details: [browserModels[id].label],
+      action: tr("Delete", "Удалить"),
+      danger: true,
+    });
+    if (!remove) return;
     try {
-      await deleteCache(model);
+      await deleteCache(id);
       refresh();
       refreshCache();
     } catch (e) {

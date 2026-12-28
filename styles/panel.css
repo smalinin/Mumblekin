@@ -544,10 +544,21 @@ small {
 #allowSite {
   width: 100%;
 }
-#sendWarnings {
+#confirmationInput {
+  width: 100%;
+}
+#confirmationAccept.destructive {
+  background: transparent;
+  color: var(--red);
+  border: 1px solid currentColor;
+}
+#confirmationAccept.destructive:hover {
+  background: var(--hover);
+}
+#confirmationDetails {
   overflow-wrap: anywhere;
 }
-#sendConfirm .buttons,
+#confirmation .buttons,
 #permission .buttons {
   flex-wrap: wrap;
 }

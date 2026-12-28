@@ -766,13 +766,14 @@
         <button class="primary" id="customSave" data-i="Save tool|Сохранить инструмент"></button>
       </div>
     </dialog>
-    <dialog id="sendConfirm" aria-labelledby="sendConfirmTitle" aria-describedby="sendWarnings">
+    <dialog id="confirmation" aria-labelledby="confirmationTitle" aria-describedby="confirmationDetails">
       <form method="dialog">
-        <header><strong id="sendConfirmTitle"></strong></header>
-        <div id="sendWarnings"></div>
+        <header><strong id="confirmationTitle"></strong></header>
+        <div id="confirmationDetails"></div>
+        <input id="confirmationInput" aria-labelledby="confirmationTitle" autocomplete="off" hidden />
         <div class="buttons">
-          <button value="cancel" autofocus data-i="Cancel|Отмена"></button>
-          <button value="send" class="primary"></button>
+          <button type="button" id="confirmationCancel" autofocus></button>
+          <button value="accept" id="confirmationAccept" class="primary"></button>
         </div>
       </form>
     </dialog>

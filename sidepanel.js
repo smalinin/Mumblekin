@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+import { ask } from "./components/confirmation.js";
 import { attachHowTo } from "./components/howto.js";
 import { scheduler } from "./components/scheduler.js";
 import { mcpSettings } from "./components/mcp.js";
@@ -461,22 +462,17 @@ async function loadSavedModel() {
 }
 
 function confirmSend(replay, warnings) {
-  const dialog = $("sendConfirm");
-  $("sendConfirmTitle").textContent = replay
-    ? tr("Resend message?", "Отправить сообщение повторно?")
-    : tr("Send chat history?", "Отправить историю чата?");
-  $("sendWarnings").replaceChildren(...warnings.map((text) => el("p", text)));
-  dialog.querySelector(".primary").textContent = replay ? tr("Resend", "Повторить") : tr("Send", "Отправить");
-  // Escape closes the dialog without changing its previous return value.
-  dialog.returnValue = "";
-  dialog.showModal();
-  return new Promise((resolve) => {
-    dialog.addEventListener("close", () => resolve(dialog.returnValue === "send"), { once: true });
+  return ask({
+    title: replay
+      ? tr("Resend message?", "Отправить сообщение повторно?")
+      : tr("Send chat history?", "Отправить историю чата?"),
+    details: warnings,
+    action: replay ? tr("Resend", "Повторить") : tr("Send", "Отправить"),
   });
 }
 
 async function send(replay) {
-  if (controller || $("sendConfirm").open) return;
+  if (controller || $("confirmation").open) return;
   if (photos.loading) return status(tr("Preparing images…", "Подготовка изображений…"));
   const images = replay ? replay.entry.images || [] : photos.items.slice();
   const prompt = replay
@@ -793,16 +789,12 @@ async function send(replay) {
         reply = null;
       },
       extend: (limit, next) =>
-        confirm(
-          tr(
-            "Tool call limit reached. Increase for this request only?",
-            "Достигнут лимит вызовов. Увеличить только для этого запроса?",
-          ) +
-            " " +
-            limit +
-            " → " +
-            next,
-        ),
+        ask({
+          title: tr("Tool call limit reached", "Достигнут лимит вызовов"),
+          details: [tr("Increase for this request only?", "Увеличить только для этого запроса?"), limit + " → " + next],
+          action: tr("Increase", "Увеличить"),
+          cancel: tr("Stop", "Остановить"),
+        }),
       cfg,
       session,
       tab,
@@ -871,13 +863,16 @@ async function send(replay) {
   }
 }
 $("send").onclick = () => (controller ? controller.abort() : send());
-function select(next) {
-  if (
-    session.temporary &&
-    session.entries.length &&
-    !confirm(tr("Discard temporary chat?", "Закрыть временный чат без сохранения?"))
-  )
-    return;
+async function select(next) {
+  if (session.temporary && session.entries.length) {
+    const discard = await ask({
+      title: tr("Discard temporary chat?", "Закрыть временный чат?"),
+      details: [tr("This conversation will not be saved.", "Переписка не сохранится.")],
+      action: tr("Discard", "Закрыть без сохранения"),
+      danger: true,
+    });
+    if (!discard) return;
+  }
   clearGrants();
   session = next;
   references.clear();
@@ -954,7 +949,11 @@ async function history() {
     row.append(
       open,
       button("pencil", tr("Rename", "Переименовать"), async () => {
-        const title = prompt(tr("Chat title", "Название чата"), item.title)?.trim();
+        const title = await ask({
+          title: tr("Chat title", "Название чата"),
+          initial: item.title ?? "",
+          action: tr("Save", "Сохранить"),
+        });
         if (title) {
           item.title = title;
           if (item.id === session.id) session.title = title;
