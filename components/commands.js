@@ -35,6 +35,7 @@ function choices(cfg) {
     ["tables", tr("Extract HTML tables", "Извлечь таблицы")],
     ["python", tr("Run offline Python", "Запустить Python без сети")],
     ["js", tr("Run JavaScript", "Запустить JavaScript")],
+    ["tasks", tr("Task scheduler", "Планировщик задач")],
     ["memory", tr("Manage persistent memory", "Управление памятью")],
     ["remember", tr("Save a note", "Сохранить запись")],
     ["skill", tr("Choose a skill", "Выбрать навык")],

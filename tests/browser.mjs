@@ -941,7 +941,7 @@ try {
   await panel.emulateMedia({ colorScheme: "dark" });
   await panel.waitForFunction(() => document.documentElement.dataset.theme === "dark");
   await panel.keyboard.press("Escape");
-  assert.equal(await panel.locator(".welcome .ai-section-icon svg").count(), 4);
+  assert.equal(await panel.locator(".welcome .ai-section-icon svg").count(), 5);
   const sandbox = await panel.evaluate(async () => {
     const { runJavascript } = await import("./lib/tools/sandbox.js");
     const run = (code, timeout_ms = 1500) => runJavascript({ code, timeout_ms }, AbortSignal.timeout(6000));
@@ -992,7 +992,7 @@ try {
   await panel.focus("#input");
   await panel.keyboard.type("/");
   assert.ok(await panel.isVisible("#commandMenu"));
-  assert.equal(await panel.locator("#commandMenu [role=option]").count(), 11);
+  assert.equal(await panel.locator("#commandMenu [role=option]").count(), 12);
   await panel.press("#input", "ArrowDown");
   await panel.press("#input", "Tab");
   assert.equal(await panel.inputValue("#input"), "/reasoning ");

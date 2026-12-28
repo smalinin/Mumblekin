@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+import { scheduler } from "./components/scheduler.js";
 import { mcpSettings } from "./components/mcp.js";
 import { readServers } from "./lib/tools/mcp.js";
 import { library } from "./components/library.js";
@@ -399,6 +400,7 @@ function busy(value) {
     "new",
     "settings",
     "history",
+    "tasks",
     "export",
     "attach",
     "capture",
@@ -492,6 +494,14 @@ async function send(replay) {
     direct = !!cmd?.tool;
   if (replay && slash && !direct) {
     status(tr("Enter a direct tool command", "Введите прямую команду инструмента"));
+    return;
+  }
+  if (cmd?.name === "tasks") {
+    commands.close();
+    input.value = "";
+    blocks.clear();
+    resize();
+    openTasks(cmd.arg);
     return;
   }
   if (["memory", "remember", "skill"].includes(cmd?.name)) {
@@ -980,6 +990,7 @@ function applySettings() {
   if (!session.entries.length && !session.explicitTemporary) session.temporary = !cfg.saveHistory;
   render();
 }
+const openTasks = scheduler(cfg, () => blocks.value(), select);
 settings(cfg, (loadNow) => {
   applySettings();
   if (cfg.provider !== "browser") return;

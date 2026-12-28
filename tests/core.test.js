@@ -1101,3 +1101,27 @@ test("Python is opt-in and limited to the Agent and Developer roles", async () =
   const runner = toolRunner({ prompt: "hi", cfg: defaults, signal: new AbortController().signal });
   await assert.rejects(runner.run("run_python", { code: "42" }), /disabled/);
 });
+
+import { nextRun, taskFields } from "../lib/browser/schedule.js";
+
+test("scheduler skips missed intervals and keeps the original cadence", () => {
+  const start = new Date(2026, 11, 25, 9, 15).getTime(); // Friday
+  const fields = { title: "Test", kind: "reminder", prompt: "Check", repeat: "interval", minutes: 15, start };
+  const now = start + 47 * 60000;
+  assert.equal(taskFields(fields, now).next, start + 60 * 60000);
+  assert.equal(nextRun(fields, start), start + 15 * 60000);
+  assert.equal(nextRun({ ...fields, repeat: "once" }, now), null);
+  assert.throws(() => taskFields({ ...fields, repeat: "once" }, now), /date/);
+  assert.throws(() => taskFields({ ...fields, minutes: 0 }, now), /interval/);
+  assert.throws(() => taskFields({ ...fields, prompt: " " }, now), /invalid/);
+});
+
+test("calendar tasks retain local times, skip weekends and advance across clock changes", () => {
+  const local = (day, hour = 9) => new Date(2026, 2, day, hour, 15).getTime();
+  const task = { title: "Test", kind: "ai", prompt: "Ask", repeat: "weekdays", start: local(6) };
+  assert.equal(nextRun(task, local(6)), local(9));
+  assert.equal(nextRun(task, local(9, 7)), local(9));
+  assert.equal(nextRun({ ...task, repeat: "weekly" }, local(13)), local(20));
+  assert.equal(nextRun({ ...task, repeat: "daily" }, local(7)), local(8));
+  assert.equal(taskFields({ ...task, start: local(7) }, local(6)).next, local(9));
+});
