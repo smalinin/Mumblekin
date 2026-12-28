@@ -460,8 +460,23 @@ async function loadSavedModel() {
   }
 }
 
+function confirmSend(replay, warnings) {
+  const dialog = $("sendConfirm");
+  $("sendConfirmTitle").textContent = replay
+    ? tr("Resend message?", "Отправить сообщение повторно?")
+    : tr("Send chat history?", "Отправить историю чата?");
+  $("sendWarnings").replaceChildren(...warnings.map((text) => el("p", text)));
+  dialog.querySelector(".primary").textContent = replay ? tr("Resend", "Повторить") : tr("Send", "Отправить");
+  // Escape closes the dialog without changing its previous return value.
+  dialog.returnValue = "";
+  dialog.showModal();
+  return new Promise((resolve) => {
+    dialog.addEventListener("close", () => resolve(dialog.returnValue === "send"), { once: true });
+  });
+}
+
 async function send(replay) {
-  if (controller) return;
+  if (controller || $("sendConfirm").open) return;
   if (photos.loading) return status(tr("Preparing images…", "Подготовка изображений…"));
   const images = replay ? replay.entry.images || [] : photos.items.slice();
   const prompt = replay
@@ -605,40 +620,26 @@ async function send(replay) {
     status(tr("No history to compress", "Нет истории для сжатия"));
     return;
   }
-  if (
-    !direct &&
-    session.base &&
-    session.base !== cfg.base &&
-    !confirm(
-      tr("Send this chat history to the new endpoint? ", "Отправить историю этого чата на новый сервер? ") +
-        cfg.base,
-    )
-  )
-    return;
-  if (
-    replay &&
-    replay.entry.sources?.length &&
-    !confirm(
-      tr(
-        "Retry with the current memory but without attached tabs and skills?",
-        "Повторить с текущей памятью без приложенных вкладок и навыков?",
-      ),
-    )
-  )
-    return;
   const index = replay ? session.entries.indexOf(replay.entry) : -1;
-  if (
-    replay &&
-    (index < 0 ||
-      (index < session.entries.length - 1 &&
-        !confirm(
-          tr(
-            "Resend and delete all later messages and results in this chat?",
-            "Отправить заново и удалить все последующие сообщения и результаты в этом чате?",
-          ),
-        )))
-  )
-    return;
+  if (replay && index < 0) return;
+  const warnings = [];
+  if (!direct && session.base && session.base !== cfg.base)
+    warnings.push(tr("Chat history will be sent to a new server · ", "История чата будет отправлена на новый сервер · ") + cfg.base);
+  if (replay?.entry.sources?.length)
+    warnings.push(tr(
+      "This request will use current memory without the previously attached tabs and skills.",
+      "Запрос будет отправлен с текущей памятью, без ранее прикреплённых вкладок и навыков.",
+    ));
+  if (replay && index < session.entries.length - 1)
+    warnings.push(tr(
+      "All messages and tool results after this request will be deleted from the chat.",
+      "Все сообщения и результаты вызовов инструментов после этого запроса будут удалены из чата.",
+    ));
+  if (warnings.length) {
+    const original = session;
+    if (!(await confirmSend(replay, warnings))) return;
+    if (controller || session !== original || (replay && session.entries[index] !== replay.entry)) return;
+  }
   function replaceTail() {
     if (!replay) return;
     if (

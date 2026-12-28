@@ -544,6 +544,10 @@ small {
 #allowSite {
   width: 100%;
 }
+#sendWarnings {
+  overflow-wrap: anywhere;
+}
+#sendConfirm .buttons,
 #permission .buttons {
   flex-wrap: wrap;
 }

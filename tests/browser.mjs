@@ -1497,11 +1497,13 @@ try {
   assert.equal(await panel.locator("#chat article").count(), 6);
   await target.locator(".message-actions button").first().click();
   await target.locator("textarea").fill("Revised");
-  panel.once("dialog", (d) => d.dismiss());
   await target.locator(".message-editor .primary").click();
+  await panel.click('#sendConfirm button[value="cancel"]');
+  assert.equal(await target.locator("textarea").inputValue(), "Revised");
+  assert.equal(retries.length, 0);
   assert.equal(await panel.locator("#chat article").count(), 6);
-  panel.once("dialog", (d) => d.accept());
   await target.locator("textarea").press("Control+Enter");
+  await panel.click("#sendConfirm .primary");
   await panel.waitForFunction(() => document.querySelector("#status").textContent.includes("401"));
   assert.equal(await panel.locator("#chat article").count(), 3);
   assert.equal(await panel.inputValue("#input"), "Unsent");
@@ -1516,6 +1518,12 @@ try {
   assert.deepEqual(retries[1], retries[0]);
   assert.equal(await panel.locator(".user").count(), 2);
   assert.equal(await panel.inputValue("#input"), "Unsent");
+  await target.locator(".message-actions button").last().click();
+  await panel.waitForSelector("#sendConfirm[open]");
+  await panel.keyboard.press("Escape");
+  await panel.waitForSelector("#sendConfirm", { state: "hidden" });
+  assert.equal(retries.length, 2);
+  assert.match(await panel.innerText("#chat"), /Replied/);
   await panel.fill("#input", "/js return 1");
   await panel.click("#send");
   await panel.click("#allow");

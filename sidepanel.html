@@ -766,6 +766,16 @@
         <button class="primary" id="customSave" data-i="Save tool|Сохранить инструмент"></button>
       </div>
     </dialog>
+    <dialog id="sendConfirm" aria-labelledby="sendConfirmTitle" aria-describedby="sendWarnings">
+      <form method="dialog">
+        <header><strong id="sendConfirmTitle"></strong></header>
+        <div id="sendWarnings"></div>
+        <div class="buttons">
+          <button value="cancel" autofocus data-i="Cancel|Отмена"></button>
+          <button value="send" class="primary"></button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="permission">
       <strong id="action"></strong>
       <p id="recipient"></p>
