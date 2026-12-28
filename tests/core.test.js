@@ -166,6 +166,13 @@ test("wllama terminal profiles and text tools", () => {
   assert.equal(Object.keys(browserModels).length, 8);
   assert.equal(browserProfile(miniId).miniContextK, 64);
   assert.equal(browserProfile(miniId).miniMaxTokens, 8192);
+  assert.equal(defaults.max_tokens, 65536);
+  const output = (miniContextK, miniOutputOverride) =>
+    browserProfile(miniId, { miniContextK, miniOutputOverride }).miniMaxTokens;
+  assert.equal(output(128, 65536), 65536);
+  assert.equal(output(128, 65537), 8192);
+  assert.equal(output(64, 65536), 8192);
+  assert.equal(output(64, 32768), 32768);
   for (const id of Object.keys(browserModels)) {
     const request = miniRequest({ messages: [{ role: "user", content: "hi" }], tools, max_tokens: 1234 }, id);
     assert.equal(request.tools.length, tools.length);

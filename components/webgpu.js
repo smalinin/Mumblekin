@@ -4,7 +4,7 @@ import { tr } from "../lib/ai/web-client.js";
 import {
   browserModels,
   browserProfile,
-  browserKVCache,
+  maxBrowserOutput, browserKVCache,
   kvCacheMiB,
   estimatedVramMiB,
   miniId,
@@ -107,7 +107,7 @@ export function webgpu(cfg, fields) {
       Math.round(kvCacheMiB(model, +context.value, kv.value)) +
       " MiB";
     output.placeholder = "Auto · " + p.miniMaxTokens;
-    output.max = Math.min(32768, 1024 * Number(context.value) - 1);
+    output.max = Math.min(maxBrowserOutput, 1024 * Number(context.value) - 1);
     $("gpuUnload").hidden = cfg.provider !== "browser" || !isLoaded(cfg);
   }
   function show(id) {

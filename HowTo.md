@@ -411,6 +411,8 @@ Enter `{"n":4}` as test arguments. Expect `{"square":16}`. Use `{}` for a functi
 
 ## Assistant settings
 
+**Max output** defaults to 65,536 tokens for a new local server profile. The limit must be smaller than the context. WebGPU uses automatic limits unless you set a value per model. Select a 128K context to allow 65,536 output tokens in WebGPU.
+
 **Prompt collection.** Groups appear in empty chats. The first line labels the button. Clicking it inserts the whole prompt into the composer. Hide, rename or reset built-in groups and edit or disable individual examples. You can delete your own groups and prompts. Resetting built-ins preserves custom entries. Click **Save** to apply changes.
 
 **Generation → Calls.** Set a budget of 1–512 calls per request, default 64. Every function counts separately, even in a batch. When more calls are needed, stop or double the limit up to 512 for this request. The next message uses your saved setting.
