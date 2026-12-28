@@ -1228,3 +1228,31 @@ test("WebGPU flushes on the chosen cadence and delivers the final partial batch"
     assert.equal(batches.join(""), result.choices[0].message.content);
   }
 });
+
+test("WebGPU reports live timings with existing thought and text batches, then uses final timings", async (t) => {
+  const { generate, generationStats } = await import("../lib/wllama/generation.js");
+  let time = 0;
+  t.mock.method(performance, "now", () => time);
+  const batches = [];
+  const runtime = {
+    async createChatCompletion({ timings_per_token, onData }) {
+      assert.equal(timings_per_token, true);
+      for (const ms of [100, 3000, 6000, 6500]) {
+        time = ms;
+        onData({
+          choices: [{ delta: ms <= 3000 ? { reasoning_content: "a" } : { content: "b" },
+            finish_reason: ms === 6500 ? "stop" : null }],
+          timings: { prompt_n: 25, cache_n: 75, prompt_ms: 100, predicted_per_second: ms / 100 },
+        });
+      }
+    },
+  };
+  const result = await generate(runtime, {}, 3, batch => batches.push(batch), new AbortController().signal);
+  assert.equal(batches.length, 3);
+  assert.equal(batches[0].thinking, "aa");
+  assert.equal(batches[0].stats.pp, 250);
+  assert.equal(batches[0].stats.cache, 75);
+  assert.equal(batches[0].stats.tg, 30);
+  assert.equal(batches[1].stats.tg, 60);
+  assert.equal(generationStats(result.timings).tg, 65);
+});

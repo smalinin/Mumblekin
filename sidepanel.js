@@ -252,7 +252,7 @@ $("routerBadge").onclick = () => {
   section.open = true;
   $("routerMode").focus();
 };
-function showStats(stats = {}) {
+function showStats(stats = {}, liveStats = false) {
   const group = $("gpuStats");
   group.hidden = cfg.provider !== "browser";
   if (group.hidden) return;
@@ -270,8 +270,8 @@ function showStats(stats = {}) {
   if (stats.steps > 0 && stats.genMs > 0) {
     const seconds = (stats.genMs / 1000).toLocaleString(cfg.lang, { maximumFractionDigits: 3 });
     $("tgSpeed").title += tr(
-      ` · Last call: ${stats.steps} tokens in ${seconds} s (first token counted in pp)`,
-      ` · Последний вызов: ${stats.steps} токенов за ${seconds} с (первый токен учтён в pp)`,
+      ` · ${liveStats ? "Generating" : "Last call"}: ${stats.steps} tokens in ${seconds} s (first token counted in pp)`,
+      ` · ${liveStats ? "Генерация" : "Последний вызов"}: ${stats.steps} токенов за ${seconds} с (первый токен учтён в pp)`,
     );
   }
   const details = loadedDetails(cfg);
