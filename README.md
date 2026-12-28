@@ -185,7 +185,7 @@ Open **Artifacts** in a new chat or ask “Build an interactive HTML chart of mo
 The assistant can return a Markdown code block labelled `html` or `artifact` for a standalone app, or `svg` for a vector chart. Use inline CSS, plain JavaScript, SVG or Canvas. External libraries, network requests and extension APIs are unavailable in the preview.
 
 - **Code** shows the source with a copy button. Review it before clicking **Preview**. Never enter secrets.
-- Expand to fill the panel. Switching between preview and code preserves the running app. **Stop** discards its state.
+- The **Copy code** icon copies the original source even during preview. Preview uses 52% of the panel height. Expand fills the panel. Full screen opens a fresh copy in a dedicated window from the sidebar. In a regular tab it uses native full screen when available. Switching between preview and code preserves the running app. Use **Restart at current size** for charts that only measure the available space on startup. This resets inputs. **Stop** discards its state.
 - Chat history stores the source. Opening a chat does not start the app. Download saves the original HTML or SVG. Opening that file outside the extension removes the preview sandbox.
 
 ## Images and screenshots
