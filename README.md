@@ -178,6 +178,16 @@ Paste at least 1,000 characters or 15 lines to create a compact card above the c
 
 The context meter counts each paste in full. When sent, the text appears at its insertion point. Cards exist only while composing. History and exports contain the full text.
 
+## Artifacts in chat
+
+Open **Artifacts** in a new chat or ask “Build an interactive HTML chart of monthly orders (12, 18, 15, 27) with a moving average toggle.” All roles can display artifacts. No model tool call or Python setup is required.
+
+The assistant can return a Markdown code block labelled `html` or `artifact` for a standalone app, or `svg` for a vector chart. Use inline CSS, plain JavaScript, SVG or Canvas. External libraries, network requests and extension APIs are unavailable in the preview.
+
+- **Code** shows the source with a copy button. Review it before clicking **Preview**. Never enter secrets.
+- Expand to fill the panel. Switching between preview and code preserves the running app. **Stop** discards its state.
+- Chat history stores the source. Opening a chat does not start the app. Download saves the original HTML or SVG. Opening that file outside the extension removes the preview sandbox.
+
 ## Images and screenshots
 
 Paste with Ctrl+V, drag a file onto the panel or click **+**. Attach up to four PNG, JPEG or WebP images, each up to 12 MiB. The extension scales the long edge down to at most 1,600 pixels and replaces transparency with white. Click × to remove an image. Sending images alone asks the assistant to describe them.
@@ -446,6 +456,7 @@ Messages, summaries, JavaScript code and output, tool arguments and Markdown exp
 ## Development
 
 - `node tests/core.test.js` runs unit tests on Node.js 22 or later.
+- `node tests/artifacts.mjs` checks interactive previews, isolation, SVG and chat history in Chromium.
 - `node tests/python.mjs` exercises real Pyodide, isolation, charts, approval, cancellation and agent calls in Chromium.
 - `node tests/personal.mjs` tests memory, tab references and skills with Chromium and a local mock model.
 - `node tests/browser.mjs` runs integration tests from the repository root. Make Playwright and Chromium available to Node. The test uses an isolated profile, a temporary extension copy with test host permissions, a local mock LLM and simulated site responses. It opens the panel as a tab. For manual testing, open the real sidebar with the Chrome toolbar button, review permissions and switch tabs while a preview is open.
