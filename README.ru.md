@@ -123,7 +123,6 @@ Maya может разрешить получение списка моделе�
 ```json
 {
   "cors_origins": [
-    "https://alex-shur.github.io",
     "chrome-extension://omcegpabjabllfjhfjeokaopagafmajm"
   ]
 }

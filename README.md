@@ -125,7 +125,6 @@ Maya may list models successfully but reject POST requests with HTTP 403. Add th
 ```json
 {
   "cors_origins": [
-    "https://alex-shur.github.io",
     "chrome-extension://omcegpabjabllfjhfjeokaopagafmajm"
   ]
 }
