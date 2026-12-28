@@ -998,6 +998,21 @@ try {
   assert.equal(await panel.inputValue("#input"), "/reasoning ");
   await panel.press("#input", "Escape");
   assert.equal(await panel.isVisible("#commandMenu"), false);
+  for (const prefix of ["/", "/re"]) {
+    await panel.keyboard.type("/");
+    assert.equal(await panel.inputValue("#input"), "/");
+    assert.ok(await panel.isVisible("#commandMenu"));
+    await panel.keyboard.type(prefix.slice(1));
+    await panel.press("#input", "ArrowDown");
+    await panel.press("#input", "Escape");
+    assert.equal(await panel.isVisible("#commandMenu"), false);
+    assert.equal(await panel.inputValue("#input"), "");
+  }
+  await panel.keyboard.type("/");
+  assert.ok(await panel.isVisible("#commandMenu"));
+  await panel.fill("#input", "/search query");
+  await panel.press("#input", "Escape");
+  assert.equal(await panel.inputValue("#input"), "/search query");
   await panel.fill("#input", "/reasoning high");
   await panel.press("#input", "Control+Enter");
   await panel.waitForFunction(() => document.querySelector("#status").textContent.includes("high"));
