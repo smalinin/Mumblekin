@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Build installable test archives with only extension runtime assets."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -10,7 +11,38 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "dist"
 
 
+# Verify the vendored distribution and collect only the requested dependency tree.
+def python_assets():
+    root = ROOT / "vendor" / "pyodide"
+    checksums = {
+        "pyodide.mjs": "1bb8cc14f9405aaa7cd4e00c12edd0a8539de9cc026618d6ee5a9663f367dc70",
+        "pyodide.asm.mjs": "22514b8be6980e28a02c8b1d6387ce8dfe666fc4edf8d547cff5dce29ff4d972",
+        "pyodide.asm.wasm": "e14d49ceca9b4a0e274ea918f3a898de2d3880b6e5573a6cfe1a2267ecc70329",
+        "python_stdlib.zip": "2bd3394a145bfbbe5bbc9d9d6ab9136abbb986c6fef6c142b3a2962227aa5c28",
+        "pyodide-lock.json": "5dc2fc119108bc148c7457dc86e7675b5c87e1cafd420b9c34c1eaef7b36c010"
+    }
+    for name in ("Pyodide.LICENSE", "Python.LICENSE"):
+        yield "vendor/pyodide/" + name
+    lock = root / "pyodide-lock.json"
+    if hashlib.sha256(lock.read_bytes()).hexdigest() != checksums[lock.name]:
+        raise ValueError("Unexpected Pyodide lock file")
+    index = json.loads(lock.read_bytes())["packages"]
+    pending = ["numpy", "pandas", "matplotlib"]
+    while pending:
+        package = index[pending.pop()]
+        name = package["file_name"]
+        if name not in checksums:
+            checksums[name] = package["sha256"]
+            pending.extend(package["depends"])
+    for name, digest in checksums.items():
+        path = root / name
+        if path.is_symlink() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            raise ValueError(f"Unexpected Python asset: {name}")
+        yield "vendor/pyodide/" + name
+
+
 def assets():
+    yield from python_assets()
     yield from ("LICENSE", "NOTICE", "background.js", "sidepanel.html", "sidepanel.js")
     for folder in ("components", "fonts", "icons", "lib", "styles", "vendor"):
         for path in sorted((ROOT / folder).rglob("*")):
@@ -18,12 +50,14 @@ def assets():
             if path.is_symlink():
                 raise ValueError(f"Unexpected symlink: {relative}")
             if path.is_file() and not any(p.startswith(".") for p in relative.parts):
+                if relative.parts[:2] == ("vendor", "pyodide"):
+                    continue
                 if path.suffix in {".js", ".css", ".html", ".png", ".svg", ".woff2", ".wasm", ".LICENSE"} or path.name == "LICENCE":
                     yield relative.as_posix()
 
 
 def firefox_manifest(m):
-    del m["minimum_chrome_version"], m["key"], m["sandbox"], m["content_security_policy"]["sandbox"]
+    del m["minimum_chrome_version"], m["key"]
     m["permissions"].remove("sidePanel")
     m["sidebar_action"] = {
         "default_panel": m.pop("side_panel")["default_path"],
@@ -31,7 +65,7 @@ def firefox_manifest(m):
         "open_at_install": False,
     }
     m["background"] = {"scripts": [m["background"]["service_worker"]]}
-    m["browser_specific_settings"] = {"gecko": {"id": "dude-mumblekin@quant-terminal.local"}}
+    m["browser_specific_settings"] = {"gecko": {"id": "dude-mumblekin@quant-terminal.local", "strict_min_version": "154.0"}}
 
 
 def package(browser):
@@ -48,8 +82,6 @@ def package(browser):
         with ZipFile(path, "w", ZIP_DEFLATED, compresslevel=9) as archive:
             archive.writestr("manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False))
             for name in assets():
-                if firefox and name == "lib/tools/sandbox-frame.html":
-                    continue
                 data = (ROOT / name).read_bytes()
                 if firefox and name.endswith(".js") and not name.startswith("vendor/"):
                     # Firefox's browser namespace exposes promise-based WebExtension APIs.

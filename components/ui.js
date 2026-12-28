@@ -46,6 +46,7 @@ export function translate(lang) {
 const chatGrants = new Map();
 function updateGrants() {
   $("revokeChat").disabled = !chatGrants.size;
+  $("revokePython").disabled = ![...chatGrants.values()].includes("python");
   $("revokeJS").disabled = ![...chatGrants.values()].includes("js");
 }
 export function revokeChat(kind) {
@@ -54,8 +55,10 @@ export function revokeChat(kind) {
 }
 
 function permissionScope(cfg, tab, name, url, access) {
+  if (name === "run_python")
+    return { group: "python", target: tr("All Python scripts", "Все скрипты Python") };
   if (name === "run_javascript")
-    return { group: "js", target: tr("All sandbox scripts", "Все скрипты песочницы") };
+    return { group: "js", target: tr("All JavaScript scripts", "Все скрипты JavaScript") };
   if (name === "web_search" || name === "web_fetch") {
     const target = new URL(url).origin;
     return { group: "web", target };
@@ -159,6 +162,15 @@ export function approve(name, detail, url, base, signal, direct = false, image, 
       "Save this note locally? Enabled notes are sent with future requests. Do not store secrets.",
       "Сохранить запись локально? Она будет передаваться со следующими запросами. Не сохраняйте секреты.",
     );
+  if (name === "run_python")
+    $("warning").textContent =
+      tr(
+        "Offline Python. Check the code. Allowing this chat also permits future Python scripts without review.",
+        "Python без сети. Проверьте код. Разрешение на чат позволяет запускать следующие скрипты Python без проверки.",
+      ) +
+      (direct
+        ? tr(" Output stays in the panel.", " Результат останется в панели.")
+        : tr(" Text output goes to the model.", " Текстовый результат получит модель."));
   if (script)
     $("warning").textContent = tr(
       "Review the code. Allowing this chat runs future scripts without review until you switch chats, save settings or close this panel.",

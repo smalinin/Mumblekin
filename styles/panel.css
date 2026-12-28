@@ -1215,3 +1215,10 @@ footer:has(#pastedText:not(:empty)) #input {
 #mcpError, #mcpStatus {
   overflow-wrap: anywhere;
 }
+.python-plot {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 8px;
+  border-radius: 6px;
+}

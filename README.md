@@ -24,9 +24,9 @@ Run either command from the repository root with Python 3.8 or later. The script
 Both scripts write to `dist/` and read the version from `manifest.json`. Running the same script again replaces the archive for that version. Each package includes local assets and the wllama runtime. It excludes model weights, user settings, API keys, chat history, tests and build scripts.
 
 - **Chrome** — extract `dude-mumblekin-<version>-chrome.zip` into a separate directory and load it via `chrome://extensions`.
-- **Firefox** — open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and select `dude-mumblekin-<version>-firefox.xpi`. The package is unsigned. Reload it after restarting Firefox. Permanent installation in standard Firefox requires Mozilla signing.
+- **Firefox 154+** — open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and select `dude-mumblekin-<version>-firefox.xpi`. The package is unsigned. Reload it after restarting Firefox. Permanent installation in standard Firefox requires Mozilla signing.
 
-The experimental Firefox build uses a [sidebar](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/sidebar_action) and a [background script](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/background). Arbitrary JavaScript execution and custom JS tools are disabled because the sandbox depends on Chrome. Packaging leaves the source manifest unchanged.
+The experimental Firefox build uses a [sidebar](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/sidebar_action) and a [background script](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/background). The XPI supports the JavaScript and Python sandboxes and custom JS tools. Packaging leaves the source manifest unchanged.
 
 ## Installing in Chrome
 
@@ -80,7 +80,7 @@ Choose a role above the composer. It takes effect on the next request and persis
 | Chat | Read the active tab, search the web and fetch a page by URL. Uses the least tool context. |
 | Researcher | Chat tools plus frame reading, element and form inspection, and screenshots for models with image support. |
 | Editor | Researcher tools plus field and editor input and Smart-Lab drafts. You submit forms yourself. Sites may autosave edits. |
-| Developer | Researcher tools plus the JS sandbox, API documentation and custom tool creation and execution. Page access from JS is read-only. |
+| Developer | Researcher tools plus the JS and optional Python sandboxes, API documentation and custom tool creation and execution. Page access from JS is read-only. |
 | Agent | All enabled tools, including navigation and browser actions. This is the default. |
 
 Each role can use only tools enabled in Settings. Hover over the tool counter to see the list. Commands and built-in examples follow the selected role.
@@ -204,6 +204,7 @@ Type `/` at the beginning of a message. The menu filters as you type. Select wit
 | `/search query` | Find links with the selected search engine. |
 | `/fetch https://example.com/` | Read page text. |
 | `/tables https://example.com/` | Extract tables from HTML. |
+| `/python np.mean([2, 4, 6])` | Run Python locally after enabling the sandbox. |
 | `/js return 6 * 7` | Run code in the sandbox. |
 
 Direct tool commands require the corresponding tool to be enabled. They use the usual approvals and return results directly to you. The model does not receive those results. For tabs, searches and pages, history keeps the command without preview text. For JavaScript it stores code and output.
@@ -239,6 +240,7 @@ Compatible providers must support public clients, the browser redirect URL, and 
 | `read_current_tab` | “Read the open article and list the claims worth questioning.” |
 | `web_search` | “Find the Chrome Side Panel API documentation and cite your sources.” |
 | `web_fetch` | “Read https://example.com/ and explain what the site is for.” |
+| `run_python` | “Use Python to calculate the mean and plot a histogram of 14, 21, 5, 7 and 42.” |
 | `run_javascript` | “Calculate the median of 14, 21, 5, 7 and 42 in the JS sandbox.” |
 | `read_js_howto` | “Check the HowTo for ways to pass arguments to custom JS tools.” |
 | `draft_js_tool` | “Create a tool that counts word frequencies in text.” |
@@ -386,6 +388,26 @@ Enter `{"n":4}` as test arguments. Expect `{"square":16}`. Use `{}` for a functi
 
 **Web Search & Web Fetch.** Set result count, SafeSearch, region, language, date range and up to five search domains. Configure the minimum request interval and retries for temporary errors. The in-memory cache defaults to five minutes for searches and 15 minutes for pages. Switching chats, saving settings or closing the panel clears it. Cached reads require the same permissions.
 
+### Python sandbox in Chrome and Firefox
+
+Open **Settings → Python sandbox**, enable Python and save. Choose **Agent** or **Developer**. This feature is off by default. The XPI bundles the same offline runtime and requires Firefox 154 or newer for isolated sandbox pages.
+
+Run a local command without calling a model. Paste the entire block and send it as one message.
+
+```python
+/python values = pd.Series([14, 21, 5, 7, 42])
+print(values.describe())
+plt.plot(values, marker="o")
+plt.axhline(np.mean(values), color="orange")
+plt.show()
+```
+
+For agent use, ask “Use Python to compare these numbers and draw a chart” and include the numbers. Review the proposed code. You can approve one run or grant permission for subsequent Python scripts in the same chat. Switching chats, saving settings or resetting the permission clears the grant. JavaScript permissions are separate.
+
+- Pyodide 314.0.8 runs Python 3.14.2 with NumPy 2.4.6 (`np`), pandas 3.0.2 (`pd`) and Matplotlib 3.10.8 (`plt`). Files are bundled for offline use. No system Python, proxy or GPU is required.
+- Each invocation starts a disposable worker. Variables and files disappear after execution. There is no network, package installation, direct tab or history access. Startup can take several seconds. The execution timeout is 60 seconds by default (1–120), excluding initialization. Use Stop to cancel. Heavy workloads can still exhaust browser memory.
+- Use `print` or a final expression. Limits are 16,000 input characters, 16,384 output characters and one PNG plot up to 1 MiB. Agent calls return text to the model. The plot is shown locally. Code, output and plots can appear in saved chats and Markdown exports.
+
 ### JavaScript sandbox
 
 The assistant can call `run_javascript`. For a direct calculation without a model, enter this command in chat.
@@ -424,6 +446,7 @@ Messages, summaries, JavaScript code and output, tool arguments and Markdown exp
 ## Development
 
 - `node tests/core.test.js` runs unit tests on Node.js 22 or later.
+- `node tests/python.mjs` exercises real Pyodide, isolation, charts, approval, cancellation and agent calls in Chromium.
 - `node tests/personal.mjs` tests memory, tab references and skills with Chromium and a local mock model.
 - `node tests/browser.mjs` runs integration tests from the repository root. Make Playwright and Chromium available to Node. The test uses an isolated profile, a temporary extension copy with test host permissions, a local mock LLM and simulated site responses. It opens the panel as a tab. For manual testing, open the real sidebar with the Chrome toolbar button, review permissions and switch tabs while a preview is open.
 

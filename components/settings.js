@@ -155,6 +155,8 @@ export function settings(cfg, onSave) {
     previews.guard.textContent =
       selected(fields.loopGuard) + " · " + fields.modelTimeout.value + tr(" s", " с");
     previews.web.textContent = selected(fields.searchProvider) + " · " + fields.webLimit.value;
+    previews.python.textContent =
+      selected(fields.pythonEnabled) + " · " + fields.pythonTimeout.value + tr(" s", " с");
     previews.sandbox.textContent = tr("Network", "Сеть") + " · " + selected(fields.jsNetwork);
   }
   form.addEventListener("input", updatePreviews);
