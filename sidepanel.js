@@ -22,6 +22,7 @@ import { customEditor } from "./components/custom-tools.js";
 import { activeTools, tools } from "./lib/tools/index.js";
 import { runAgent, usage } from "./lib/ai/agent.js";
 import { tr, createWebClient } from "./lib/ai/web-client.js";
+import { artifacts } from "./components/artifacts.js";
 import { renderMarkdown, watchMarkdownWidth } from "./lib/ai/markdown.js";
 import { active, pageAddress, bindTab } from "./lib/browser/tab.js";
 import { originsFor } from "./lib/browser/network.js";
@@ -160,6 +161,7 @@ function message(entry, preview = entry.content) {
         if (code) node.prepend(copy(() => code.textContent));
       }
     });
+    if (entry.role === "assistant" && !entry.interrupted && !body.classList.contains("ai-streaming")) artifacts(body);
     if (entry.interrupted && !block.querySelector("small"))
       block.append(el("small", tr("Interrupted", "Прервано")));
   };
