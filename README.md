@@ -235,7 +235,7 @@ Type `/` at the beginning of a message. The menu filters as you type. Select wit
 | `/remember text` | Review a new memory note before saving. |
 | `/skill` or `/skill name` | Manage skills or select one for the next request. |
 | `/compress` | Ask the model to summarize older messages. |
-| `/reasoning` | Choose and save a reasoning level. Browser WebGPU accepts `on` and `off`. Servers use the configured levels and `default`. |
+| `/reasoning` | Choose and save a reasoning level. Neutrino 2 on WebGPU accepts `none`, `minimal`, `low`, `medium` (default), `high`, `xhigh` and `max`. Other WebGPU models use `on` and `off`. Servers use the configured levels and `default`. |
 | `/tools reset` | Clear the chat’s loaded tools without calling the model. |
 | `/tab` | Show text from the active tab. |
 | `/search query` | Find links with the selected search engine. |

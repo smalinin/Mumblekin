@@ -148,6 +148,20 @@ test("WebGPU prompt, generation and cached prefix metrics", () => {
   assert.equal(generationStats({ predicted_n: 61, predicted_ms: 60000, predicted_per_second: 2 }).tg, 2);
   assert.equal(generationStats({ predicted_per_second: Infinity }).tg, null);
 });
+test("Neutrino reasoning levels reach the chat template and migrate old settings", () => {
+  const id = "neutrino-2-packed";
+  assert.equal(browserProfile(id).miniEffort, "medium");
+  assert.equal(browserProfile(id, { miniThinking: false }).miniEffort, "none");
+  assert.equal(browserProfile(id, { miniThinking: true }).miniEffort, "medium");
+  assert.equal(browserProfile(id, { miniEffort: "invalid" }).miniEffort, "medium");
+  assert.equal(browserProfile(miniId, { miniEffort: "max" }).miniEffort, undefined);
+  for (const level of ["none", "minimal", "low", "medium", "high", "xhigh", "max"]) {
+    const p = browserProfile(id, { miniEffort: level, miniThinking: level === "none" });
+    assert.equal(p.miniMaxTokens, level === "none" ? 8192 : 16384);
+    const req = miniRequest({ messages: [] }, id, true, p.miniThinking, p.miniEffort);
+    assert.deepEqual(req.chat_template_kwargs, { enable_thinking: level !== "none", reasoning_effort: level });
+  }
+});
 test("wllama terminal profiles and text tools", () => {
   assert.equal(Object.keys(browserModels).length, 8);
   assert.equal(browserProfile(miniId).miniContextK, 64);
