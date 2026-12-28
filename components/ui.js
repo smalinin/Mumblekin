@@ -149,6 +149,11 @@ export function approve(name, detail, url, base, signal, direct = false, image, 
         "The model will receive the result. Chrome may remember site access.",
         "Модель получит результат. Chrome может сохранить доступ к сайту.",
       );
+  if (name.startsWith("mcp-"))
+    $("warning").textContent = tr(
+      "This server will receive the arguments and may change external data. The model will receive the result. Check the address and arguments.",
+      "Сервер получит аргументы и может изменить внешние данные. Модель получит результат. Проверьте адрес и аргументы.",
+    );
   if (name === "save_memory")
     $("warning").textContent = tr(
       "Save this note locally? Enabled notes are sent with future requests. Do not store secrets.",

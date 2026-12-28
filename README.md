@@ -210,6 +210,18 @@ Direct tool commands require the corresponding tool to be enabled. They use the 
 
 Above the composer, the meter shows tokens used, window size and percentage used. After a response it shows model-reported usage for the latest request and answer. `≈` marks estimates while typing, during generation or when statistics are unavailable. For the next question, the estimate counts outgoing history, summary, system instructions, tool definitions and draft. It excludes temporary tool results from the previous request.
 
+## MCP client over HTTP
+
+1. Start an MCP server with a [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) endpoint. The extension connects directly. For local testing the URL might be `http://127.0.0.1:8000/mcp`. Use the actual path and port supplied by the server.
+2. Open **Settings → MCP servers → Add server**. Enter a unique ID such as `local` (1–16 lowercase Latin letters and digits, starting with a letter), the URL and an optional Bearer token without the `Bearer` prefix. Allow access to the site. Use HTTPS for remote servers. Plain HTTP exposes the token and arguments. Query strings, credentials in the URL and redirects are rejected.
+3. Click **Connect and list tools**. Expand an alias to review its description and input schema. Check the tools you trust. Changes take effect immediately. New tools and tools with changed descriptions or schemas start disabled.
+4. Choose **Agent** and the default **Hybrid** router. For example, if the server advertises `calc`, ask “Use MCP tool mcp-local-calc to add 21 and 21.” The tool group is `mcp`. Minimal routing excludes MCP. Check the URL, tool name and arguments before approving each call. The external server may modify data. The model sees enabled schemas and receives results. Arguments and results may appear in chat history.
+5. Use **Refresh / token** to reload the catalog or supply a fresh token. A blank field reuses the current session token. After restarting the browser, enter the token again for authenticated servers. Disable a server to pause use or remove it to clear its entry and stored token. To change the URL, use another ID or remove the old entry first.
+
+Server URLs and catalogs are local to the extension. Tokens use browser session storage. Neither is included in settings exports. No server starts with the extension. If the server requires an allowed origin, check the extension origin in settings. HTTP 401 usually indicates missing or invalid credentials.
+
+The client supports initialization, paginated `tools/list`, `tools/call`, JSON and SSE responses to POST, and session IDs. Tool results include text and structured JSON. Other content is marked as omitted. Results are limited to 32,000 characters, HTTP responses to 2 MiB, discovery to 30 seconds and a call to 60 seconds. Check the server before retrying a timed-out action. No stdio, legacy HTTP+SSE transport, OAuth login, resources, prompts or server-initiated requests.
+
 ## Tools
 
 | Function | Example prompt |

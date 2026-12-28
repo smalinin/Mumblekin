@@ -68,6 +68,20 @@
         <span id="sendHint"></span>
       </div>
     </footer>
+    <dialog id="mcpEditor" aria-labelledby="mcpTitle">
+      <header><strong id="mcpTitle">MCP · Streamable HTTP</strong>
+        <button data-close data-icon="x" data-label="Close|Закрыть"></button></header>
+      <form id="mcpForm" autocomplete="off">
+        <label><span data-i="Server ID (a–z, 0–9)|Имя сервера (a–z, 0–9)"></span>
+          <input id="mcpId" placeholder="local" required maxlength="16" pattern="[a-z][a-z0-9]{0,15}" /></label>
+        <label>URL<input id="mcpUrl" type="url" required placeholder="http://127.0.0.1:8000/mcp" /></label>
+        <label>Bearer token<input id="mcpToken" type="password" maxlength="8192" autocomplete="new-password" /></label>
+        <small data-i="Session only. Use HTTPS for remote servers. HTTP sends data and tokens in plain text.|Токен хранится до конца сеанса браузера. Для удалённых серверов используйте HTTPS. По HTTP данные и токены передаются открыто."></small>
+        <p id="mcpError" role="status"></p>
+        <div class="buttons"><button type="button" data-close data-i="Cancel|Отмена"></button>
+          <button id="mcpConnect" class="primary" data-i="Connect and list tools|Подключить и получить инструменты"></button></div>
+      </form>
+    </dialog>
     <dialog id="library" aria-labelledby="libraryTitle">
       <header><strong id="libraryTitle"></strong><button id="closeLibrary" data-icon="x" data-label="Close|Закрыть"></button></header>
       <small id="libraryHint"></small>
@@ -312,6 +326,15 @@
             <div class="ai-section-body">
               <div id="toolSettings"></div>
               <button type="button" id="revokeChat" disabled data-i="Reset chat permissions|Сбросить разрешения чата"></button>
+            </div>
+          </details>
+          <details class="ai-section" data-group="mcp" data-glyph="layers-2">
+            <summary><b data-i="MCP servers|MCP-серверы"></b></summary>
+            <div class="ai-section-body">
+              <small data-i="Streamable HTTP · Agent role only. Changes save immediately. Enable only trusted tools. Their descriptions and results go to the model. Review every call.|Streamable HTTP · Только роль «Агент». Изменения сохраняются сразу. Включайте только проверенные инструменты. Описания и результаты получит модель. Подтверждайте каждый вызов."></small>
+              <button type="button" id="mcpAdd" data-i="+ Add server|+ Добавить сервер"></button>
+              <div id="mcpStatus" role="status"></div>
+              <div id="mcpList"></div>
             </div>
           </details>
           <details class="ai-section" data-group="automation" data-glyph="panels-top-left">

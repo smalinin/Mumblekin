@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
+import { mcpSettings } from "./components/mcp.js";
+import { readServers } from "./lib/tools/mcp.js";
 import { library } from "./components/library.js";
 import { mentions } from "./components/mentions.js";
 import { tabTarget, tabProviders } from "./lib/tools/search-tab.js";
@@ -29,6 +31,7 @@ const cfg = await readSettings(),
   chat = $("chat"),
   input = $("input");
 cfg.customTools = await allTools();
+cfg.mcpServers = await readServers();
 const web = createWebClient(
   () => cfg,
   (text) => status(text),
@@ -211,7 +214,11 @@ roleSelect.onchange = async () => {
 function toolCount(router = createRouter(cfg, session)) {
   roleSelect.title = tr(...roles[cfg.role].hint);
   const names = router.functions.map((t) => t.function.name);
-  const total = tools.length + cfg.customTools.length + (cfg.pageTools?.length || 0);
+  const total =
+    tools.length +
+    cfg.customTools.length +
+    (cfg.pageTools?.length || 0) +
+    cfg.mcpServers.reduce((n, s) => n + s.tools.length, 0);
   const info = [
     tr("Available to role", "Доступно роли") + " · " + router.allowed.length,
     ...(router.groups.length ? [tr("Groups", "Группы") + " · " + router.groups.join(", ")] : []),
@@ -968,6 +975,12 @@ settings(cfg, (loadNow) => {
           "Настройки сохранены. Модель загрузится при первом запросе.",
         ),
   );
+});
+mcpSettings(cfg, () => {
+  session.tokenUsage = null;
+  delete session.routing;
+  toolCount();
+  meter();
 });
 const openTool = customEditor(cfg, web, () => {
   toolCount();
