@@ -463,6 +463,8 @@ Each run uses a disposable worker inside an isolated extension page. The worker 
 
 ## History and privacy
 
+Open **Chat history and context compression → Show model reasoning** in settings. This option is on by default. When the model returns separate reasoning or a summary, click **Thinking** above the answer or tool call. For streams, the timer measures the interval from the first reasoning fragment to the first reply fragment or the end of generation. Hiding these blocks does not change model reasoning settings. Saved chats retain these blocks. Markdown exports omit them. Turning the option off hides existing blocks and stops saving new ones.
+
 The `webNavigation` permission lets the extension inspect the tab’s frame structure. The extension keeps no navigation log. This permission alone grants no access to third-party frame contents.
 
 Settings live in `chrome.storage.local`. Requests go directly to the model server and external sites.

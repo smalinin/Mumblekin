@@ -9,6 +9,7 @@ import { trustedHosts } from "../lib/tools/sandbox.js";
 import { personalDefaults, personalSettings, personalLimits } from "../lib/ai/personal-settings.js";
 const historyDefaults = {
   saveHistory: true,
+  showThinking: true,
   autoCompact: true,
   compactPercent: 80,
   summaryTokens: 8192,
