@@ -1082,3 +1082,22 @@ test("MCP OAuth rejects plain HTTP outside loopback and issuers without S256", a
     else globalThis.chrome = before;
   }
 });
+
+import { parseCommand } from "../components/commands.js";
+test("Python is opt-in and limited to the Agent and Developer roles", async () => {
+  const cfg = { ...defaults, pythonEnabled: true };
+  const hasPython = (cfg) => activeTools(cfg).some((t) => t.function.name === "run_python");
+  assert.equal(hasPython(defaults), false);
+  assert.ok(hasPython(cfg));
+  assert.ok(hasPython({ ...cfg, role: "developer" }));
+  for (const role of ["chat", "research", "editor"]) assert.equal(hasPython({ ...cfg, role }), false);
+  assert.equal(parseCommand("/python print(42)").tool, "run_python");
+  assert.deepEqual(validate(activeTools(cfg), "run_python", '{"code":"print(42)"}'), { code: "print(42)" });
+  for (const code of [" ", "a".repeat(16001)])
+    assert.throws(() => validate(activeTools(cfg), "run_python", JSON.stringify({ code })));
+  assert.throws(() => validateDraft({ ...jsHowto(defaults).example, name: "run_python" }, tools));
+  assert.ok(routingNames(createRouter(cfg, {}, "Построй график в pandas")).includes("run_python"));
+  assert.ok(!routingNames(createRouter(cfg, {}, "Hello")).includes("run_python"));
+  const runner = toolRunner({ prompt: "hi", cfg: defaults, signal: new AbortController().signal });
+  await assert.rejects(runner.run("run_python", { code: "42" }), /disabled/);
+});

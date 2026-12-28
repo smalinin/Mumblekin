@@ -36,6 +36,7 @@ const web = createWebClient(
   () => cfg,
   (text) => status(text),
 );
+$("revokePython").onclick = () => revokeChat("python");
 $("revokeJS").onclick = () => revokeChat("js");
 $("revokeChat").onclick = () => revokeChat();
 function clearGrants() {
@@ -94,6 +95,12 @@ function message(entry, preview = entry.content) {
       copy(() => preview),
       details,
     );
+    if (entry.plot) {
+      const img = picture(entry.plot);
+      img.className = "python-plot";
+      img.alt = tr("Python plot", "График Python");
+      block.append(img);
+    }
     if (entry.direct) messageActions(block, details, entry, cfg, send, !!controller);
     if (entry.draft) {
       const actions = el("div", null, "draft-actions");
@@ -215,6 +222,7 @@ function toolCount(router = createRouter(cfg, session)) {
   roleSelect.title = tr(...roles[cfg.role].hint);
   const names = router.functions.map((t) => t.function.name);
   const total =
+    (cfg.pythonEnabled ? 1 : 0) +
     tools.length +
     cfg.customTools.length +
     (cfg.pageTools?.length || 0) +
@@ -547,7 +555,7 @@ async function send(replay) {
     return;
   }
   if (direct && !activeTools(cfg).some((t) => t.function.name === cmd.tool)) {
-    if (cfg.enabled.includes(cmd.tool))
+    if (cfg.enabled.includes(cmd.tool) || (cmd.name === "python" && cfg.pythonEnabled))
       return status(
         tr(
           "Switch to Developer or Agent for this command",
@@ -565,11 +573,13 @@ async function send(replay) {
     status(
       prompt +
         " " +
-        (cmd.name === "js"
-          ? "return 6 * 7"
-          : cmd.name === "search"
-            ? tr("query", "запрос")
-            : "https://example.com/"),
+        (cmd.name === "python"
+          ? "print(6 * 7)"
+          : cmd.name === "js"
+            ? "return 6 * 7"
+            : cmd.name === "search"
+              ? tr("query", "запрос")
+              : "https://example.com/"),
     );
     return;
   }
@@ -641,11 +651,13 @@ async function send(replay) {
     chat.querySelector(".welcome")?.remove();
     session.title ||= prompt.slice(0, 60);
     session.model ||= cmd.name === "js" ? "JavaScript" : "/" + cmd.name;
+    const plot = result?.plot;
+    if (cmd.name === "python" && !failed) result = result.content;
     const content =
-      cmd.name === "js" || failed
+      ["js", "python"].includes(cmd.name) || failed
         ? result
         : prompt + "\n" + tr("Preview not saved", "Предпросмотр не сохранён");
-    append({ role: "tool", name: "/" + cmd.name, direct: true, prompt, content }, result);
+    append({ role: "tool", name: "/" + cmd.name, direct: true, prompt, content, plot }, result);
     resize();
   }
   function finish(interrupted = false) {
@@ -679,6 +691,7 @@ async function send(replay) {
       status(cmd.tool + "…");
       if (cmd.name === "tab") tab = await bindTab();
       const result = await directCommand(cmd, {
+        status,
         cfg,
         signal,
         web,
@@ -787,7 +800,8 @@ async function send(replay) {
           });
           return;
         }
-        let metadata = result;
+        const plot = name === "run_python" ? result.plot : undefined;
+        let metadata = plot ? { ...result, plot: undefined } : result;
         if (!result.error) {
           if (name === "web_search") metadata = result.results.map(({ title, url }) => ({ title, url }));
           else if (name === "read_current_tab" || name === "web_fetch")
@@ -801,6 +815,7 @@ async function send(replay) {
         append({
           role: "tool",
           name,
+          plot,
           draft: name === "draft_js_tool" ? result.draft : undefined,
           engine: name === "web_search" ? cfg.searchProvider : undefined,
           manual: name === "web_search" && result.error ? args.query : undefined,
@@ -938,7 +953,7 @@ $("export").onclick = () => {
         (e.name || e.role) +
         "\n\n" +
         (e.role === "tool"
-          ? "~~~json\n" + e.content + "\n~~~"
+          ? "~~~json\n" + e.content + "\n~~~" + (e.plot ? "\n\n![Plot](" + e.plot + ")" : "")
           : e.content + (e.images || []).map((url) => "\n\n![Image](" + url + ")").join("")),
     ),
   ].join("\n\n");

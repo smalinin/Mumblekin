@@ -549,6 +549,23 @@
               <div id="webFields"></div>
             </div>
           </details>
+          <details class="ai-section" data-group="python" data-glyph="panels-top-left">
+            <summary><b data-i="Python sandbox|Песочница Python"></b></summary>
+            <div class="ai-section-body">
+              <small>Pyodide · Python 3.14 · NumPy · pandas · Matplotlib</small>
+              <label><span data-i="Enable Python|Включить Python"></span>
+                <select name="pythonEnabled">
+                  <option value="false" data-i="Off|Выкл."></option>
+                  <option value="true" data-i="On|Вкл."></option>
+                </select>
+              </label>
+              <label><span data-i="Execution time limit (seconds)|Лимит выполнения (секунды)"></span>
+                <input type="number" name="pythonTimeout" min="1" max="120" required /></label>
+              <small data-i="Each run starts offline with np, pd and plt. No access to tabs or history. Review code before approving. Agent and Developer roles.|Каждый запуск изолирован, без сети, вкладок и истории. Доступны np, pd и plt. Проверьте код перед запуском. Роли Агент и Разработчик."></small>
+              <small data-i="Local command · /python print(np.mean([1, 2, 3]))|Локальная команда · /python print(np.mean([1, 2, 3]))"></small>
+              <button type="button" id="revokePython" disabled data-i="Require Python approval again|Снова запрашивать разрешение на Python"></button>
+            </div>
+          </details>
           <details class="ai-section" data-group="sandbox" data-glyph="panels-top-left">
             <summary><b data-i="JavaScript sandbox|Песочница JavaScript"></b></summary>
             <div class="ai-section-body">

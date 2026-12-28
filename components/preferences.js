@@ -19,6 +19,8 @@ export const preferences = {
   ...personalDefaults,
   ...webDefaults,
   ...guardSettings(),
+  pythonEnabled: false,
+  pythonTimeout: 60,
   jsNetwork: false,
   jsDomains: "",
   collection: [],
@@ -64,6 +66,8 @@ export function extraSettings(cfg) {
         ...personalSettings(raw, true),
         ...guardSettings(raw),
         ...readWebSettings(raw),
+        pythonEnabled: raw.pythonEnabled === "true",
+        pythonTimeout: Number(raw.pythonTimeout),
         jsNetwork: raw.jsNetwork === "true",
         jsDomains: trustedHosts(raw.jsDomains).join(", "),
       };

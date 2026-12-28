@@ -9,6 +9,7 @@ const direct = {
   search: "web_search",
   fetch: "web_fetch",
   tables: "web_fetch",
+  python: "run_python",
   js: "run_javascript",
 };
 export function parseCommand(prompt) {
@@ -32,6 +33,7 @@ function choices(cfg) {
     ["search", tr("Search the web", "Поиск в интернете")],
     ["fetch", tr("Read an HTTPS page", "Прочитать HTTPS-страницу")],
     ["tables", tr("Extract HTML tables", "Извлечь таблицы")],
+    ["python", tr("Run offline Python", "Запустить Python без сети")],
     ["js", tr("Run JavaScript", "Запустить JavaScript")],
     ["memory", tr("Manage persistent memory", "Управление памятью")],
     ["remember", tr("Save a note", "Сохранить запись")],
@@ -85,7 +87,7 @@ export function attachCommands(cfg, input, resize, send) {
     close();
     input.focus();
     const cmd = item.dataset.value;
-    const more = ["/remember", "/js", "/search", "/fetch", "/tables", "/reasoning"].includes(cmd);
+    const more = ["/remember", "/python", "/js", "/search", "/fetch", "/tables", "/reasoning"].includes(cmd);
     input.value = cmd + (more ? " " : "");
     resize();
     if (cmd === "/reasoning") suggest();
@@ -142,13 +144,20 @@ export function attachCommands(cfg, input, resize, send) {
   return { close, suggest };
 }
 
-export async function directCommand(cmd, { cfg, signal, web, approve, tab }) {
+export async function directCommand(cmd, { cfg, signal, web, approve, tab, status }) {
   const { name, tool, arg } = cmd;
   const params =
-    name === "tab" ? {} : name === "js" ? { code: arg } : name === "search" ? { query: arg } : { url: arg };
+    name === "tab"
+      ? {}
+      : ["js", "python"].includes(name)
+        ? { code: arg }
+        : name === "search"
+          ? { query: arg }
+          : { url: arg };
   const args = validate(activeTools(cfg), tool, JSON.stringify(params));
-  const runner = toolRunner({ prompt: arg, tab, base: cfg.base, signal, cfg, web, approve });
+  const runner = toolRunner({ prompt: arg, tab, base: cfg.base, signal, cfg, web, approve, status });
   const result = await runner.run(tool, args, { tables: name === "tables" });
+  if (name === "python") return { ...result, content: arg + "\n\n" + result.content };
   if (name === "js") return arg + "\n\n" + result.content;
   if (name === "search")
     return (

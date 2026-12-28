@@ -33,12 +33,13 @@
   },
   "content_security_policy": {
     "extension_pages": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; connect-src https: http:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self'; base-uri 'none'",
-    "sandbox": "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'"
+    "sandbox": "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'"
   },
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArgCmYeOvDW2ALsaYxCIBh6RmxPG7XDiJQMLpJeEI1DfXpgW4Rw+nMHKEwA54gRmucRh4P675jL3tZ12+R/RaFXS3zPqa6ZN0FYbNCrNFyzLvgyMDUAjd9DP93TluXKgp1hwTQ9cXjv9Pirl6/B9zpM1QGuNkZe2RFPR6LSYBiWwj09MGBXMYDwJHXKxIe1RwRRpN4kbB7DAEg0fPFP7b9TiBOVH9LPvR9ibhiE7siOwLfDGFUFBhaXbBIAoGlUqtO9sPfQzkznD97oKSXeboHnRrOWGOOfCDWWQT8KA2E0qWA7lmJAs/rH9uwzk2RoJ+aVBR71h+tYTJf5Ju66t1bQIDAQAB",
   "sandbox": {
     "pages": [
-      "lib/tools/sandbox-frame.html"
+      "lib/tools/sandbox-frame.html",
+      "lib/tools/python-frame.html"
     ]
   }
 }
