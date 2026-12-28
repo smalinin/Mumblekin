@@ -1,0 +1,38 @@
+Dude Mumblekin
+Author: Sergey Malinin
+Copyright (c) 2026 Sergey Malinin
+
+Mozilla Public License 2.0 (SPDX-License-Identifier: MPL-2.0)
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This notice covers the extension's own code, manifest, styles, tests,
+build scripts and documentation. The browser packages include the
+editable JavaScript, HTML and CSS sources inside the ZIP or XPI archive.
+
+The AI assistant was developed by Sergey Malinin. Its first implementation
+was added to Quant Terminal Browser. The original Quant Terminal did not
+include an AI assistant.
+
+Third-party notices
+
+Third-party components retain their own licenses.
+
+- GoogleChromeLabs/webmcp-extension, copyright 2026 Google LLC.
+  Parts of the panel workflow and tool result handling were adapted
+  for the assistant. Apache License 2.0, vendor/webmcp-extension.LICENSE.
+  https://github.com/GoogleChromeLabs/webmcp-extension
+- wllama, Xuan Son NGUYEN, MIT. See vendor/wllama/LICENCE.
+  The extension packages the runtime with separate worker scripts.
+- llama.cpp and the adapted JavaScript sandbox, The ggml authors,
+  MIT. See vendor/llama-cpp.LICENSE.
+- markdown-it, Vitaly Puzrin and Alex Kocharin, MIT.
+  See vendor/markdown-it.LICENSE.
+- Inter, The Inter Project Authors, SIL Open Font License 1.1.
+  See fonts/inter.LICENSE.
+- Lucide and Feather icons, ISC and MIT. See icons/lucide.LICENSE.
+
+The character artwork in icons/*.png is separate from the MPL code grant.
+Model weights are obtained separately and remain under their own terms.

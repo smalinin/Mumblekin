@@ -1,0 +1,10 @@
+{
+  "name": "copilot-sidepanel",
+  "private": true,
+  "author": "Sergey Malinin",
+  "license": "MPL-2.0",
+  "type": "module",
+  "scripts": {
+    "test": "node tests/core.test.js"
+  }
+}

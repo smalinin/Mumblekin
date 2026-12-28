@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: MPL-2.0
+import { $ } from "./ui.js";
+import { guardFields, guardSettings } from "../lib/ai/guard.js";
+import { tr, webDefaults } from "../lib/ai/web-client.js";
+import { webFields, readWebSettings } from "../lib/ai/web-settings.js";
+import { attachCollection } from "../lib/ai/prompt-collection.js";
+import { trustedHosts } from "../lib/tools/sandbox.js";
+
+const historyDefaults = {
+  saveHistory: true,
+  autoCompact: true,
+  compactPercent: 80,
+  summaryTokens: 8192,
+  keepMessages: 10,
+};
+export const preferences = {
+  ...historyDefaults,
+  ...webDefaults,
+  ...guardSettings(),
+  jsNetwork: false,
+  jsDomains: "",
+  collection: [],
+};
+export function extraSettings(cfg) {
+  const form = $("config"),
+    fields = form.elements;
+  let collection;
+  const network = fields.jsNetwork;
+  network.onchange = () => {
+    if (
+      network.value === "true" &&
+      !confirm(
+        tr(
+          "JavaScript could send private data in URLs or access internal resources. Only allow code and domains you trust. Enable HTTPS GET?",
+          "Код может передать личные данные в URL или обратиться к внутренним ресурсам сети. Разрешайте только проверенный код и домены. Включить HTTPS GET?",
+        ),
+      )
+    )
+      network.value = "false";
+  };
+  return {
+    open() {
+      for (const [id, section] of [
+        ["guardFields", guardFields()],
+        ["webFields", webFields()],
+      ]) {
+        $(id).innerHTML = section.html;
+        for (const [name, title] of Object.entries(section.hints))
+          fields[name].closest("label").title = title;
+      }
+      collection = attachCollection($("collection"), cfg.collection);
+      for (const name of Object.keys(preferences))
+        if (fields[name]) fields[name].value = String(cfg[name] ?? preferences[name]);
+    },
+    read() {
+      const edits = collection.read();
+      if (!edits) return null;
+      const raw = Object.fromEntries(new FormData(form));
+      const result = {
+        collection: edits,
+        ...guardSettings(raw),
+        ...readWebSettings(raw),
+        jsNetwork: raw.jsNetwork === "true",
+        jsDomains: trustedHosts(raw.jsDomains).join(", "),
+      };
+      for (const [key, value] of Object.entries(historyDefaults))
+        result[key] = typeof value === "boolean" ? raw[key] === "true" : Number(raw[key]);
+      return result;
+    },
+  };
+}

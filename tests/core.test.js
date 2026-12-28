@@ -1,0 +1,845 @@
+// SPDX-License-Identifier: MPL-2.0
+import test from "node:test";
+import assert from "node:assert/strict";
+import { pageURL, pageType } from "../lib/tools/page.js";
+import { fragment, tools, toolRunner, validate } from "../lib/tools/index.js";
+import { originsFor, modelURL } from "../lib/browser/network.js";
+import { readModelStream } from "../lib/ai/stream.js";
+import { defaults, runAgent, usage } from "../lib/ai/agent.js";
+import { readPage } from "../lib/tools/search.js";
+test("exact tool set and validation before dispatch", () => {
+  assert.deepEqual(
+    tools.map((t) => t.function.name),
+    ["read_current_tab", "web_search", "web_fetch", "run_javascript", "read_js_howto", "draft_js_tool"],
+  );
+  for (const [name, args] of [
+    ["eval", {}],
+    ["read_current_tab", { tabId: 1 }],
+    ["web_search", { query: " " }],
+    ["web_fetch", {}],
+    ["read_current_tab", { limit: 12001 }],
+    ["web_search", { query: "q", region: "nowhere" }],
+  ]) {
+    assert.throws(() => validate(tools, name, JSON.stringify(args)));
+  }
+  assert.throws(() => validate([], "web_search", '{"query":"a"}'));
+});
+test("URL and content restrictions", () => {
+  for (const url of [
+    "http://example.org",
+    "https://127.0.0.1",
+    "https://localhost",
+    "https://intranet.local",
+    "https://user:pass@example.com/",
+    "https://[::1]",
+    "https://example.org:8080",
+    "file:///abc",
+    "https://0x7f000001/",
+  ])
+    assert.equal(pageURL(url), undefined);
+  assert.equal(pageURL("https://example.org/#id"), "https://example.org/");
+  assert.equal(pageType("application/pdf"), undefined);
+  assert.throws(() => modelURL("https://user:key@example.org/v1"));
+  assert.deepEqual(originsFor("http://127.0.0.1:8080/v1"), { origins: ["http://127.0.0.1/*"] });
+});
+test("web_fetch cannot choose arbitrary locations or contact the model host", async () => {
+  const runner = toolRunner({
+    prompt: "https://example.org/",
+    base: "https://example.org/v1",
+    signal: new AbortController().signal,
+    approve: () => assert.fail(),
+  });
+  for (const url of ["https://example.org/", "https://other.example.org/"])
+    await assert.rejects(runner.run("web_fetch", { url }), /public HTTPS/);
+});
+test("bounded reading and continuation", async () => {
+  const result = fragment({ text: "abcdef" }, { limit: 3 });
+  assert.equal(result.nextOffset, 3);
+  assert.equal(fragment({ text: "abcdef" }, { offset: result.nextOffset }).text, "def");
+  await assert.rejects(readPage(new Response("1234"), 3), /large/);
+});
+test("fragmented SSE tool arguments", async () => {
+  const chunks = ['{"query":', '"test"}'].map(
+    (text, index) =>
+      "data: " +
+      JSON.stringify({
+        choices: [
+          {
+            delta: {
+              tool_calls: [
+                {
+                  index: 0,
+                  id: index ? "" : "c1",
+                  function: { name: index ? "" : "web_search", arguments: text },
+                },
+              ],
+            },
+            finish_reason: index ? "tool_calls" : null,
+          },
+        ],
+      }) +
+      "\n\n",
+  );
+  const body = new Response(chunks.join("") + "data: [DONE]\n\n").body;
+  const data = await readModelStream(body, false);
+  assert.equal(data.choices[0].message.tool_calls[0].function.arguments, '{"query":"test"}');
+});
+test("denial prevents transmission of page data", async (t) => {
+  let requests = 0;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    requests++;
+    assert.doesNotMatch(options.body, /private data on page/);
+    return Response.json({
+      choices: [
+        {
+          message: {
+            role: "assistant",
+            tool_calls: [{ id: "one", function: { name: "read_current_tab", arguments: "{}" } }],
+          },
+        },
+      ],
+    });
+  });
+  await assert.rejects(
+    runAgent({
+      cfg: defaults,
+      session: { entries: [{ role: "user", content: "Read" }] },
+      tab: { read: async () => ({ text: "private data on page" }) },
+      approve: () => {
+        throw new DOMException("Denied", "NotAllowedError");
+      },
+      signal: AbortSignal.timeout(2000),
+      status: () => {},
+    }),
+    /Denied/,
+  );
+  assert.equal(requests, 1);
+});
+import {
+  browserModels,
+  miniId,
+  browserProfile,
+  browserKVCache,
+  miniRequest,
+  estimatedVramMiB,
+  miniGPUProblem,
+} from "../lib/wllama/minicpm-model.js";
+import { validFile, generationStats } from "../lib/wllama/client.js";
+import { adapterLabel } from "../lib/wllama/wllama.js";
+test("WebGPU adapter label uses only fields exposed by the runtime", () => {
+  const line =
+    "ggml_webgpu: adapter_info: vendor_id: 0 | vendor: nvidia | architecture: lovelace | device_id: 0 | name:  | device_desc: ";
+  assert.equal(adapterLabel(line), "NVIDIA lovelace");
+  assert.equal(adapterLabel(line + "RTX 4090"), "RTX 4090 · NVIDIA lovelace");
+  assert.equal(adapterLabel("ggml_webgpu: adapter_info: "), "");
+});
+test("WebGPU prompt, generation and cached prefix metrics", () => {
+  assert.deepEqual(
+    generationStats({ cache_n: 900, prompt_n: 100, prompt_ms: 200, predicted_n: 20, predicted_ms: 2000 }),
+    { pp: 500, tg: 9.5, steps: 19, genMs: 2000, cache: 90, cached: 900, total: 1000 },
+  );
+  assert.equal(generationStats({ prompt_n: 42, cache_n: 0 }).cache, 0);
+  assert.equal(generationStats({ prompt_n: 0, cache_n: 42 }).cache, 100);
+  assert.equal(generationStats({ prompt_n: 0, cache_n: 0 }).cache, null);
+  assert.equal(generationStats({ prompt_n: 10 }).cache, null);
+  assert.equal(generationStats({ prompt_n: 5, prompt_ms: 0 }).pp, null);
+  assert.equal(generationStats({ predicted_n: 1, predicted_ms: 0.001 }).tg, null);
+  assert.equal(generationStats({ predicted_n: 61, predicted_ms: 60000 }).tg, 1);
+  assert.equal(generationStats({ predicted_n: 61, predicted_ms: 60000, predicted_per_second: 2 }).tg, 2);
+  assert.equal(generationStats({ predicted_per_second: Infinity }).tg, null);
+});
+test("wllama terminal profiles and text tools", () => {
+  assert.equal(Object.keys(browserModels).length, 8);
+  assert.equal(browserProfile(miniId).miniContextK, 64);
+  assert.equal(browserProfile(miniId).miniMaxTokens, 8192);
+  for (const id of Object.keys(browserModels)) {
+    const request = miniRequest({ messages: [{ role: "user", content: "hi" }], tools, max_tokens: 1234 }, id);
+    assert.equal(request.tools.length, 6);
+    assert.equal(request.stream, false);
+    assert.equal(request.max_tokens, 1234);
+    assert.equal(request.chat_template_kwargs.enable_thinking, !!browserModels[id].thinking);
+    assert.ok(estimatedVramMiB(id, 32, "auto") < estimatedVramMiB(id, 64, "auto"));
+    assert.equal(browserProfile(id).miniVision, false);
+    assert.equal(browserKVCache(id, "auto"), browserModels[id].kvCache || "f16");
+  }
+});
+test("wllama rejects software GPU, missing fp16 and mismatched local file", async () => {
+  assert.equal(miniGPUProblem({ fallback: true, f16: true }), "software");
+  assert.equal(miniGPUProblem({ f16: false }), "fp16");
+  assert.equal(await validFile(new Blob(["GGUF"]), miniId), false);
+});
+import { toolGuard, guardSettings } from "../lib/ai/guard.js";
+import { compactConversation, shouldCompact } from "../lib/ai/compact.js";
+import { readCollection, collectionEdits, visibleGroups } from "../lib/ai/prompt-collection.js";
+import { createWebClient } from "../lib/ai/web-client.js";
+import { readWebSettings } from "../lib/ai/web-settings.js";
+import { searchParams } from "../lib/tools/search.js";
+import { tabTarget } from "../lib/tools/search-tab.js";
+
+test("tab providers preserve Unicode, literal parameters and domain restrictions", () => {
+  const params = searchParams("тест + & #1", { domains: ["example.com"] });
+  for (const [engine, origin, key] of [
+    ["bingTab", "https://www.bing.com", "q"],
+    ["yandexTab", "https://ya.ru", "text"],
+    ["braveTab", "https://search.brave.com", "q"],
+  ]) {
+    assert.equal(readWebSettings({ searchProvider: engine }).searchProvider, engine);
+    const url = new URL(tabTarget(params, engine, "ru"));
+    assert.equal(url.origin, origin);
+    assert.equal(url.searchParams.get(key), "тест + & #1 site:example.com");
+    assert.equal(url.hash, "");
+  }
+});
+
+test("search provider, query filters, challenge memory and tab cache", async (t) => {
+  assert.equal(readWebSettings({ searchProvider: "unknown" }).searchProvider, "auto");
+  assert.equal(readWebSettings({ searchProvider: "googleTab" }).searchProvider, "googleTab");
+  const params = searchParams("a & b", {
+    region: "uk-en",
+    timeRange: "month",
+    safeSearch: "strict",
+    domains: ["example.com"],
+  });
+  const google = new URL(tabTarget(params, "googleTab", "en"));
+  assert.equal(google.origin, "https://www.google.com");
+  assert.deepEqual(Object.fromEntries(google.searchParams), {
+    q: "a & b site:example.com",
+    gl: "gb",
+    hl: "en",
+    tbs: "qdr:m",
+    safe: "active",
+  });
+  assert.equal(new URL(tabTarget(params, "ddgTab")).search, "?" + params);
+  const web = createWebClient(() => ({ webInterval: 0 }));
+  t.mock.method(globalThis, "fetch", async () => new Response("", { status: 202 }));
+  await assert.rejects(
+    web.load({ provider: "DuckDuckGo", key: "http", statusMessage: () => "challenge" }),
+    /challenge/,
+  );
+  assert.equal(web.preferSearchTab, true);
+  let tabs = 0;
+  const read = () => web.load({ provider: "Google", key: "tab", loadTab: async () => ++tabs });
+  assert.equal((await read()).cached, false);
+  assert.equal((await read()).cached, true);
+  assert.equal(tabs, 1);
+  web.clear();
+  assert.equal(web.preferSearchTab, false);
+});
+import { trustedHosts } from "../lib/tools/sandbox.js";
+
+test("collection preserves built-ins and custom items across settings updates", () => {
+  const groups = readCollection();
+  groups[0].items[0].disabled = true;
+  groups[0].items[1].text = "Changed";
+  groups[0].items.push({ id: "user-" + "a".repeat(32), text: "Added" });
+  const edits = collectionEdits(groups);
+  const first = visibleGroups(edits)[0];
+  assert.equal(first.items[0].text, "Changed");
+  assert.equal(first.items.at(-1).text, "Added");
+  assert.ok(first.items[0].original);
+  assert.equal(first.items.at(-1).original, null);
+});
+test("limits are per turn, count calls and double only after confirmation", async (t) => {
+  let requests = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    requests++;
+    const message =
+      requests <= 2
+        ? { tool_calls: [{ id: "a" + requests, function: { name: "read_current_tab", arguments: "{}" } }] }
+        : { content: "ok" };
+    return Response.json({ choices: [{ message }] });
+  });
+  const cfg = { ...defaults, steps: 1 };
+  const limits = [];
+  await runAgent({
+    cfg,
+    session: { entries: [{ role: "user", content: "Read" }] },
+    tab: { read: async () => ({ text: "a" }), verify: async () => {} },
+    approve: () => {},
+    signal: AbortSignal.timeout(2000),
+    status: () => {},
+    log: () => {},
+    delta: () => {},
+    extend: (a, b) => {
+      limits.push([a, b]);
+      return true;
+    },
+  });
+  assert.deepEqual(limits, [[1, 2]]);
+  assert.equal(cfg.steps, 1);
+});
+test("guard identifies alternating calls and consecutive errors", () => {
+  const guard = toolGuard(guardSettings({ pairCycles: 2, sameErrors: 2 }));
+  const calls = ["a", "b", "a", "b"].map((name) => guard.before({ name, arguments: "{}" }));
+  assert.equal(calls.at(-1), "cycle");
+  guard.after({ error: "failed" });
+  assert.equal(guard.after({ error: "failed" }), "error");
+});
+test("history compaction preserves last turn and never modifies source", async () => {
+  const state = {
+    summary: "",
+    history: ["user", "assistant", "user", "assistant"].map((role, i) => ({
+      role,
+      content: ("turn" + i).repeat(100),
+    })),
+  };
+  const config = {
+    ...defaults,
+    context: 4096,
+    max_tokens: 512,
+    summaryTokens: 256,
+    compactPercent: 10,
+    keepMessages: 2,
+  };
+  assert.equal(shouldCompact(state, config), true);
+  assert.equal(shouldCompact(state, { ...config, autoCompact: false }), false);
+  const next = await compactConversation({
+    state,
+    config,
+    signal: AbortSignal.timeout(2000),
+    send: async (source, max) => {
+      assert.doesNotMatch(source, /turn2/);
+      assert.equal(max, 256);
+      return "Short summary";
+    },
+  });
+  assert.deepEqual(next.history, state.history.slice(-2));
+  assert.equal(state.history.length, 4);
+});
+test("Web client caches by key, clears and respects filters", async (t) => {
+  const settings = readWebSettings({
+    webInterval: 0,
+    webDomains: "example.com",
+    safeSearch: "strict",
+    timeRange: "week",
+  });
+  const params = searchParams("news", { ...settings, domains: settings.webDomains });
+  assert.equal(params.get("df"), "w");
+  assert.match(params.get("q"), /site:example.com/);
+  assert.equal(params.get("kp"), "1");
+  assert.throws(() => trustedHosts("127.0.0.1"));
+  const client = createWebClient(() => settings);
+  const stub = t.mock.method(globalThis, "fetch", async () => new Response("source"));
+  const read = () =>
+    client.load({ provider: "Web Fetch", key: "test", url: "https://example.com/", parse: (r) => r.text() });
+  assert.equal((await read()).cached, false);
+  assert.equal((await read()).cached, true);
+  client.clear();
+  await read();
+  assert.equal(stub.mock.callCount(), 2);
+});
+
+test("context uses last reported tokens and estimates drafts without counting direct previews", async (t) => {
+  const cfg = { ...defaults, base: "https://fixture.example/v1" };
+  const session = { entries: [{ role: "user", content: "Hello" }] };
+  let count = 0;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    const body = JSON.parse(options.body);
+    if (++count === 1) {
+      assert.ok(body.stream_options.include_usage);
+      return new Response("", { status: 422 });
+    }
+    assert.equal(body.stream_options, undefined);
+    return Response.json({
+      choices: [{ message: { content: "Hi" } }],
+      usage: { prompt_tokens: 120, completion_tokens: 3 },
+    });
+  });
+  await runAgent({ cfg, session, signal: AbortSignal.timeout(2000), status() {}, delta() {} });
+  assert.equal(count, 2);
+  assert.equal(usage(session, cfg).used, 123);
+  assert.equal(usage(session, cfg).estimated, false);
+  const draft = usage(session, cfg, "next");
+  assert.ok(draft.estimated);
+  session.entries.push({ role: "tool", content: "x".repeat(9000) });
+  assert.deepEqual(usage(session, cfg, "next"), draft);
+  assert.ok(usage(session, { ...cfg, model: "another" }).estimated);
+});
+
+import { activeTools, toolSignature } from "../lib/tools/index.js";
+import { jsHowto, validateDraft } from "../lib/tools/custom.js";
+test("JS HowTo is local, example matches draft schema and disabled tools stay hidden", async () => {
+  const cfg = { ...defaults, customTools: [] };
+  const runner = toolRunner({
+    prompt: "",
+    cfg,
+    base: cfg.base,
+    signal: AbortSignal.timeout(2000),
+    approve: () => assert.fail(),
+  });
+  const help = await runner.run("read_js_howto", {});
+  assert.equal(help.settings.network, false);
+  assert.equal(help.settings.javascript, true);
+  const example = validate(tools, "draft_js_tool", JSON.stringify(help.example));
+  assert.deepEqual(validateDraft(example, tools), { n: 4 });
+  const before = toolSignature(cfg);
+  cfg.customTools.push({ ...example, enabled: false, id: "local", revision: 1 });
+  assert.deepEqual(activeTools(cfg), tools);
+  cfg.customTools[0].enabled = true;
+  assert.notEqual(before, toolSignature(cfg));
+  assert.equal(activeTools(cfg).at(-1).function.name, "square_number");
+  assert.doesNotMatch(JSON.stringify(activeTools(cfg)), /args\.n/);
+  cfg.enabled = cfg.enabled.filter((name) => name !== "run_javascript");
+  assert.ok(!activeTools(cfg).some((t) => t.function.name === "square_number"));
+  await assert.rejects(runner.run("square_number", { n: 4 }), /disabled/);
+});
+test("custom tools reject names, invalid parameters and privilege flags", () => {
+  const d = jsHowto(defaults).example;
+  for (const fields of [
+    { name: "run_javascript" },
+    { name: "constructor" },
+    { name: "bad-name" },
+    { name: "a".repeat(49) },
+    { parameters: [...d.parameters, ...d.parameters] },
+    { parameters: [{ ...d.parameters[0], name: "__proto__" }] },
+    { example: '{"n":"3"}' },
+    { example: "null" },
+    { example: "{}" },
+    { example: '{"n":1,"extra":2}' },
+  ]) {
+    assert.throws(() => validateDraft({ ...d, ...fields }, tools));
+  }
+  for (const fields of [
+    { enabled: true },
+    { network: true },
+    { parameters: [{ ...d.parameters[0], possible: true }] },
+    { parameters: [{ ...d.parameters[0], type: "bigint" }] },
+  ]) {
+    assert.throws(() => validate(tools, "draft_js_tool", JSON.stringify({ ...d, ...fields })));
+  }
+  const cfg = {
+    ...defaults,
+    customTools: [
+      {
+        ...d,
+        enabled: true,
+        parameters: [
+          ...d.parameters,
+          { name: "yes", type: "boolean", required: false, description: "Check" },
+          { name: "i", type: "integer", required: false, description: "Index" },
+        ],
+      },
+    ],
+  };
+  const available = activeTools(cfg);
+  assert.deepEqual(validate(available, d.name, '{"n":1.5,"yes":false,"i":0}'), { n: 1.5, yes: false, i: 0 });
+  for (const args of [{ n: 1, i: 0.5 }, { n: 1, yes: 0 }, { n: 1, unknown: true }, { n: null }]) {
+    assert.throws(() => validate(available, d.name, JSON.stringify(args)));
+  }
+});
+test("custom execution requires its own permission and shows network status, inputs and code", async () => {
+  const tool = { ...jsHowto(defaults).example, enabled: true, network: false };
+  const cfg = { ...defaults, customTools: [tool], jsNetwork: true };
+  const runner = toolRunner({
+    prompt: "",
+    cfg,
+    base: cfg.base,
+    signal: AbortSignal.timeout(2000),
+    approve: (name, detail) => {
+      assert.equal(name, tool.name);
+      assert.match(detail, /Network off/);
+      assert.match(detail, /"n": 7/);
+      assert.ok(detail.includes(tool.code));
+      throw new DOMException("Denied", "NotAllowedError");
+    },
+  });
+  await assert.rejects(runner.run(tool.name, { n: 7 }), /Denied/);
+});
+
+import { checkImages, imageMessage, imageCapability, modelKey } from "../lib/ai/images.js";
+test("image support is specific to model and endpoint and checked before transport", () => {
+  const cfg = { ...defaults, imageModes: { [modelKey(defaults.base, defaults.model)]: true } };
+  assert.equal(imageCapability({ architecture: { input_modalities: ["text", "image"] } }), true);
+  assert.equal(imageCapability({ input_modalities: ["text"] }), false);
+  assert.equal(imageCapability({ id: "vision" }), undefined);
+  assert.throws(() => checkImages({ ...cfg, model: "another" }));
+  assert.throws(() => imageMessage({ ...cfg, base: "https://other.example" }, "hi", ["img"]));
+  assert.equal(imageMessage(defaults, "hello", []), "hello");
+  assert.equal(imageMessage(cfg, "hi", ["img"])[1].image_url.url, "img");
+});
+test("WebGPU only takes inline images with a vision projector enabled", () => {
+  const content = [
+    { type: "text", text: "test" },
+    { type: "image_url", image_url: { url: "data:image/png;base64,YQ==" } },
+  ];
+  const ids = Object.keys(browserModels).filter((id) => browserModels[id].projector);
+  assert.equal(ids.length, 3);
+  for (const model of ids) {
+    const cfg = { model, provider: "browser", profile: { miniVision: false } };
+    assert.throws(() => checkImages(cfg));
+    cfg.profile.miniVision = true;
+    checkImages(cfg);
+    const request = miniRequest({ messages: [{ role: "user", content }] }, model, true);
+    assert.equal(request.cache_prompt, true);
+    assert.equal(request.messages[0].content[1].data.byteLength, 1);
+  }
+  assert.throws(() => checkImages({ provider: "browser", model: miniId, profile: { miniVision: true } }));
+});
+
+import { pageTools, pageEnabled } from "../lib/browser/automation.js";
+test("automation defaults off, schemas enforce scope and require Vision for capture", async () => {
+  const names = pageTools.map((t) => t.function.name);
+  assert.equal(new Set(names).size, 27);
+  const management = [
+    "navigate_page",
+    "open_tab",
+    "wait_for_page",
+    "list_tabs",
+    "switch_tab",
+    "close_tab",
+    "go_back",
+  ];
+  assert.ok(management.every((name) => names.includes(name)));
+  assert.deepEqual(jsHowto({ enabled: [], pageTools: management }).pageAPI.available, []);
+  for (const [name, args] of [
+    ["open_tab", {}],
+    ["switch_tab", { tabId: -1 }],
+    ["close_tab", { tabId: "7" }],
+    ["wait_for_page", { timeout_ms: 120000 }],
+  ])
+    assert.throws(() => validate(pageTools, name, JSON.stringify(args)));
+  assert.ok(activeTools(defaults).every((t) => !names.includes(t.function.name)));
+  const cfg = { ...defaults, pageTools: ["inspect_page", "capture_page"] };
+  assert.equal(pageEnabled(cfg, "capture_page"), false);
+  assert.equal(activeTools(cfg).length, tools.length + 1);
+  assert.throws(() => validate(activeTools(cfg), "submit_form", '{"id":"f0"}'));
+  assert.throws(() => validate(pageTools, "inspect_frame", '{"frame":-1}'));
+  assert.throws(() => validate(pageTools, "fill_form", '{"fields":[{"value":"no id"}]}'));
+  assert.throws(() => validate(pageTools, "click_element", '{"id":"foo","code":"bad"}'));
+  const runner = toolRunner({ cfg, prompt: "", base: cfg.base, signal: AbortSignal.timeout(1000) });
+  await assert.rejects(runner.run("submit_form", { id: "f0" }), /unavailable/);
+  assert.deepEqual(
+    jsHowto(cfg).pageAPI.available.map((t) => t.name),
+    ["inspect_page"],
+  );
+});
+
+import {
+  exportData,
+  settingsFile,
+  parseSettings,
+  importTools,
+  mergePrompts,
+} from "../lib/browser/settings-file.js";
+test("portable settings preserve edits and exclude credentials, grants and runtime state", () => {
+  const group = "user-" + "a".repeat(32);
+  const collection = [
+    { id: "start", items: [{ id: "summary", text: "Custom", disabled: true }] },
+    { id: group, title: "Personal", items: [{ id: "user-" + "b".repeat(32), text: "Mine" }] },
+  ];
+  const cfg = {
+    ...defaults,
+    provider: "local",
+    lang: "ru",
+    collection,
+    key: "secret",
+    role: "research",
+    rolePrompts: { research: "Compare sources." },
+    pageGrants: ["secret"],
+    jsDomains: "secret",
+    pageTools: ["get_forms"],
+    jsNetwork: true,
+  };
+  const tool = { ...jsHowto(cfg).example, enabled: true, pageAccess: true, network: true, timeout_ms: 4000 };
+  const data = exportData(cfg, { theme: "dark", fontSize: 14 }, [tool]);
+  const text = JSON.stringify(settingsFile(data));
+  assert.doesNotMatch(text, /secret|pageAccess|jsDomains|jsNetwork/);
+  const saved = parseSettings(JSON.parse(text));
+  assert.deepEqual(saved.prompts, collection);
+  assert.equal(saved.switches.routerMode, "hybrid");
+  assert.equal(saved.switches.routerRemember, true);
+  assert.equal(saved.switches.routerShow, true);
+  assert.equal(saved.switches.role, cfg.role);
+  assert.deepEqual(saved.switches.rolePrompts, cfg.rolePrompts);
+  assert.deepEqual(saved.switches.pageTools, ["get_forms"]);
+  assert.deepEqual(saved.appearance, { theme: "dark", fontSize: 14, lang: "ru" });
+  assert.deepEqual(Object.keys(parseSettings(settingsFile(data, ["scripts"]))), ["scripts"]);
+  const [fresh] = importTools([], saved.scripts, false);
+  assert.equal(fresh.code, tool.code);
+  assert.ok(!fresh.enabled && !fresh.network && !fresh.pageAccess);
+  assert.deepEqual(importTools([tool], saved.scripts, false), [tool]);
+  assert.equal(importTools([tool], saved.scripts, true)[0].enabled, false);
+  assert.deepEqual(
+    mergePrompts([{ id: "start", items: [{ id: "summary", text: "Keep" }] }], saved.prompts)[0].items,
+    [{ id: "summary", text: "Keep", disabled: true }],
+  );
+  assert.throws(() => parseSettings({ ...settingsFile(data), version: 2 }));
+  assert.throws(() => parseSettings(settingsFile({ scripts: [tool, tool] })));
+  assert.throws(() =>
+    parseSettings(settingsFile({ models: { ...saved.models, base: "https://bad:secret@example.com" } })),
+  );
+  assert.throws(() => parseSettings(settingsFile({ prompts: [{ id: group, items: [] }] })));
+});
+test("WebGPU profile and remote preset survive settings transfer", () => {
+  const profile = browserProfile(miniId, { miniContextK: 32, miniThinking: true });
+  const remote = { ...defaults, provider: "local", key: "private-value" };
+  const d = exportData(
+    { ...remote, lang: "en", provider: "browser", model: miniId, remote, profile, collection: [] },
+    {},
+    [],
+  );
+  const text = JSON.stringify(settingsFile(d));
+  assert.doesNotMatch(text, /private-value/);
+  const m = parseSettings(JSON.parse(text)).models;
+  assert.equal(m.context, 32768);
+  assert.equal(m.remote.model, defaults.model);
+  assert.deepEqual(m.profile, profile);
+});
+
+test("inspect_page takes element limits and malformed read arguments can be corrected", async (t) => {
+  for (const limit of [1, 80, 100, 12000])
+    assert.equal(validate(pageTools, "inspect_page", JSON.stringify({ limit })).limit, limit);
+  for (const limit of [0, -1, 1.5, "20"])
+    assert.throws(() => validate(pageTools, "inspect_page", JSON.stringify({ limit })));
+  const cfg = { ...defaults, routerMode: "all", pageTools: ["inspect_page"] };
+  const calls = [
+    ["inspect_page", { limit: -1 }],
+    ["read_current_tab", { limit: 12001 }],
+    ["read_current_tab", { limit: 3 }],
+  ];
+  const results = [];
+  let approvals = 0;
+  t.mock.method(globalThis, "fetch", async (_, options) => {
+    const last = JSON.parse(options.body).messages.at(-1);
+    if (last.role === "tool") results.push(JSON.parse(last.content));
+    const step = calls.shift();
+    const message = step
+      ? {
+          tool_calls: [
+            { id: "a" + calls.length, function: { name: step[0], arguments: JSON.stringify(step[1]) } },
+          ],
+        }
+      : { content: "ok" };
+    return Response.json({ choices: [{ message }] });
+  });
+  await runAgent({
+    cfg,
+    session: { entries: [{ role: "user", content: "Read" }] },
+    tab: { read: async () => ({ text: "abcdef" }), verify: async () => {} },
+    approve: () => approvals++,
+    signal: AbortSignal.timeout(2000),
+    status() {},
+    log() {},
+    delta() {},
+  });
+  assert.equal(approvals, 1);
+  assert.match(results[0].error, /inspect_page.limit/);
+  assert.equal(results[1].parameters.properties.limit.maximum, 12000);
+  assert.equal(results[2].text, "abc");
+  assert.equal(results[2].nextOffset, 3);
+});
+
+import { roles, roleOverrides } from "../lib/ai/roles.js";
+test("Roles restrict enabled tools and chat sends only its own prompt and schemas", async (t) => {
+  const cfg = {
+    ...defaults,
+    pageTools: pageTools.map((t) => t.function.name),
+    role: "chat",
+    rolePrompts: { chat: "Answer in one sentence." },
+  };
+  const names = (role) => activeTools({ ...cfg, role }).map((t) => t.function.name);
+  assert.deepEqual(names("chat"), ["read_current_tab", "web_search", "web_fetch"]);
+  assert.ok(names("research").includes("read_frame"));
+  assert.ok(!names("research").includes("fill_form"));
+  assert.ok(names("editor").includes("smartlab_post"));
+  assert.ok(!names("editor").includes("submit_form"));
+  assert.ok(names("developer").includes("draft_js_tool"));
+  assert.ok(!names("developer").includes("click_element"));
+  assert.ok(names("agent").includes("submit_form"));
+  assert.equal(pageEnabled(cfg, "open_tab"), false);
+  assert.deepEqual(roleOverrides({ chat: roles.chat.prompt, agent: "  ", editor: "Draft", unknown: "x" }), {
+    editor: "Draft",
+  });
+  assert.notEqual(toolSignature(cfg), toolSignature({ ...cfg, role: "agent" }));
+  assert.equal(activeTools({ ...cfg, enabled: [] }).length, 0);
+  let body;
+  t.mock.method(globalThis, "fetch", async (_, options) => {
+    body = JSON.parse(options.body);
+    return Response.json({ choices: [{ message: { content: "ok" } }] });
+  });
+  await runAgent({
+    cfg,
+    session: { entries: [{ role: "user", content: "hello" }] },
+    signal: AbortSignal.timeout(2000),
+    status() {},
+    log() {},
+    delta() {},
+  });
+  assert.deepEqual(
+    body.tools.map((t) => t.function.name),
+    names("chat"),
+  );
+  assert.match(body.messages[0].content, /Answer in one sentence/);
+  assert.doesNotMatch(body.messages[0].content, /draft_js_tool|open_tab/);
+});
+
+import { createRouter } from "../lib/ai/tool-router.js";
+const routerConfig = { ...defaults, pageTools: pageTools.map((t) => t.function.name) };
+const routingNames = (router) => router.functions.map((t) => t.function.name);
+const basicTools = ["read_current_tab", "web_search", "web_fetch"];
+test("Router separates six modes, excludes irrelevant actions and respects the role", () => {
+  const route = (routerMode, prompt = "", role = "agent") =>
+    createRouter({ ...routerConfig, routerMode, role }, {}, prompt);
+  assert.deepEqual(routingNames(route(undefined, "привет")), [...basicTools, "load_tools"]);
+  assert.deepEqual(routingNames(route("hybrid", "Найди информацию на текущей вкладке")), [
+    ...basicTools,
+    "load_tools",
+  ]);
+  assert.deepEqual(routingNames(route("hybrid", "Открой сайт и заполни форму", "chat")), basicTools);
+  assert.deepEqual(routingNames(route("minimal", "create a JS tool")), basicTools);
+  assert.deepEqual(route("all").functions, activeTools(routerConfig));
+  assert.deepEqual(routingNames(route("groups", "Открой сайт и заполни форму")), [
+    ...basicTools,
+    "load_tools",
+  ]);
+  assert.deepEqual(routingNames(route("search", "open tab")), [...basicTools, "search_tools"]);
+  const auto = routingNames(route("auto", "Открой сайт и заполни форму"));
+  for (const n of ["open_tab", "get_forms", "fill_form"]) assert.ok(auto.includes(n), n);
+  assert.ok(!auto.includes("load_tools") && !auto.includes("run_javascript"));
+  assert.ok(routingNames(route("hybrid", "Создай свой JS-инструмент")).includes("draft_js_tool"));
+  assert.ok(routingNames(route("hybrid", "Комментарий для Смартлаба")).includes("smartlab_comment"));
+  assert.ok(!routingNames(route("hybrid", "нажми кнопку", "editor")).includes("click_element"));
+  const limited = route("groups", "", "research");
+  assert.throws(() => validate(limited.functions, "load_tools", '{"groups":["navigation"]}'));
+  assert.throws(() => limited.resolve({ groups: ["navigation"] }));
+});
+test("Tool search finds one exact tool, respects switches and custom name collisions", () => {
+  const cfg = {
+    ...routerConfig,
+    routerMode: "search",
+    customTools: [{ ...jsHowto(defaults).example, enabled: true, name: "search_tools" }],
+  };
+  const router = createRouter(cfg, {});
+  assert.equal(router.helper, "router_search_tools");
+  assert.deepEqual(router.resolve({ query: "smartlab_comment" }).enabled, ["smartlab_comment"]);
+  assert.ok(!routingNames(router).includes("smartlab_post"));
+  assert.ok(router.resolve({ query: "search_tools" }).enabled.includes("search_tools"));
+  assert.ok(router.resolve({ query: "открой вкладку" }).enabled.includes("open_tab"));
+  assert.deepEqual(router.resolve({ query: "закрой вкладку" }).enabled, ["close_tab"]);
+  assert.deepEqual(router.resolve({ query: "unmatchedxyz" }).enabled, []);
+  const disabled = createRouter({ ...cfg, pageTools: [], enabled: ["web_fetch"] }, {});
+  assert.deepEqual(routingNames(disabled), ["web_fetch"]);
+});
+test("Remember schemas per chat, filtering changed permissions and role", () => {
+  const session = {};
+  const router = createRouter(routerConfig, session, "open tab");
+  router.resolve({ groups: ["development"] });
+  router.remember();
+  assert.deepEqual(routingNames(createRouter(routerConfig, session)), routingNames(router));
+  assert.ok(!routingNames(createRouter({ ...routerConfig, pageTools: [] }, session)).includes("open_tab"));
+  for (const cfg of [
+    { ...routerConfig, role: "developer" },
+    { ...routerConfig, routerRemember: false },
+    { ...routerConfig, routerMode: "groups" },
+  ])
+    assert.deepEqual(routingNames(createRouter(cfg, session)), [...basicTools, "load_tools"]);
+  assert.deepEqual(routingNames(createRouter(routerConfig, {})), [...basicTools, "load_tools"]);
+});
+for (const mode of ["search", "groups", "hybrid"])
+  test("Router adds schemas on the next model turn: " + mode, async (t) => {
+    const cfg = { ...routerConfig, routerMode: mode };
+    const requests = [];
+    const helper = mode === "search" ? "search_tools" : "load_tools";
+    const args = mode === "search" ? { query: "read_js_howto" } : { groups: ["development"] };
+    t.mock.method(globalThis, "fetch", async (_, options) => {
+      requests.push(JSON.parse(options.body));
+      const i = requests.length;
+      return Response.json({
+        choices: [
+          {
+            message:
+              i === 3
+                ? { content: "ok" }
+                : {
+                    role: "assistant",
+                    tool_calls: [
+                      {
+                        id: "a" + i,
+                        type: "function",
+                        function: {
+                          name: i === 1 ? helper : "read_js_howto",
+                          arguments: JSON.stringify(i === 1 ? args : {}),
+                        },
+                      },
+                    ],
+                  },
+          },
+        ],
+      });
+    });
+    const session = { entries: [{ role: "user", content: "hello" }] };
+    await runAgent({
+      cfg,
+      session,
+      signal: AbortSignal.timeout(2000),
+      approve: () => assert.fail(),
+      status() {},
+      log() {},
+      delta() {},
+    });
+    assert.equal(requests.length, 3);
+    assert.deepEqual(
+      requests[0].tools.map((t) => t.function.name),
+      [...basicTools, helper],
+    );
+    assert.ok(requests[1].tools.some((t) => t.function.name === "read_js_howto"));
+    assert.equal(requests[1].messages.at(-1).tool_call_id, "a1");
+    assert.equal(requests[2].messages.at(-1).tool_call_id, "a2");
+    assert.deepEqual(requests[1].tools, requests[2].tools);
+    assert.ok(session.routing.names.includes("read_js_howto"));
+  });
+test("Router preserves schema order across calls and a restored session", () => {
+  const cfg = { ...routerConfig, routerMode: "groups" };
+  const session = {};
+  const r = createRouter(cfg, session);
+  r.resolve({ groups: ["navigation"] });
+  const first = routingNames(r);
+  r.resolve({ groups: ["smartlab"] });
+  assert.deepEqual(routingNames(r).slice(0, first.length), first);
+  r.remember();
+  assert.deepEqual(routingNames(createRouter(cfg, session)), routingNames(r));
+});
+test("A router call cannot execute an action from the same unadvertised batch", async (t) => {
+  let count = 0;
+  t.mock.method(globalThis, "fetch", async (_, options) => {
+    if (count++ === 0)
+      return Response.json({
+        choices: [
+          {
+            message: {
+              role: "assistant",
+              tool_calls: [
+                {
+                  id: "a",
+                  type: "function",
+                  function: { name: "load_tools", arguments: '{"groups":["javascript"]}' },
+                },
+                {
+                  id: "b",
+                  type: "function",
+                  function: { name: "run_javascript", arguments: '{"code":"return 1"}' },
+                },
+              ],
+            },
+          },
+        ],
+      });
+    const body = JSON.parse(options.body);
+    assert.match(body.messages.at(-1).content, /not loaded/);
+    assert.ok(body.tools.some((t) => t.function.name === "run_javascript"));
+    return Response.json({ choices: [{ message: { content: "ok" } }] });
+  });
+  const session = { entries: [{ role: "user", content: "hello" }] };
+  let approvals = 0;
+  await runAgent({
+    cfg: { ...routerConfig, routerRemember: false },
+    session,
+    signal: AbortSignal.timeout(2000),
+    approve: () => approvals++,
+    status() {},
+    log() {},
+    delta() {},
+  });
+  assert.equal(approvals, 0);
+  assert.equal(session.routing, undefined);
+});

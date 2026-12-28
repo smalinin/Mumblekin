@@ -1,0 +1,860 @@
+// SPDX-License-Identifier: MPL-2.0
+import { tabTarget, tabProviders } from "./lib/tools/search-tab.js";
+import { createRouter, routingModes } from "./lib/ai/tool-router.js";
+import { roles } from "./lib/ai/roles.js";
+import { messageActions, truncateChat } from "./components/resend.js";
+import { settingsTransfer } from "./components/settings-transfer.js";
+import { isPageTool } from "./lib/browser/automation.js";
+import { pastedText } from "./components/pasted-text.js";
+import { picture, attachments } from "./components/images.js";
+import { checkImages } from "./lib/ai/images.js";
+import { prepare, isLoaded, loadedDetails } from "./lib/wllama/client.js";
+import { browserModels } from "./lib/wllama/minicpm-model.js";
+import { $, el, button, icon, translate, chatApprover, revokeChat, sectionHeading } from "./components/ui.js";
+import { settings, readSettings } from "./components/settings.js";
+import { visibleGroups } from "./lib/ai/prompt-collection.js";
+import { attachCommands, parseCommand, changeReasoning, directCommand } from "./components/commands.js";
+import { customEditor } from "./components/custom-tools.js";
+import { activeTools, tools } from "./lib/tools/index.js";
+import { runAgent, usage } from "./lib/ai/agent.js";
+import { tr, createWebClient } from "./lib/ai/web-client.js";
+import { renderMarkdown, watchMarkdownWidth } from "./lib/ai/markdown.js";
+import { active, pageAddress, bindTab } from "./lib/browser/tab.js";
+import { originsFor } from "./lib/browser/network.js";
+import { all, allTools, fresh, remove, save } from "./lib/browser/store.js";
+
+const cfg = await readSettings(),
+  chat = $("chat"),
+  input = $("input");
+cfg.customTools = await allTools();
+const web = createWebClient(
+  () => cfg,
+  (text) => status(text),
+);
+$("revokeJS").onclick = () => revokeChat("js");
+$("revokeChat").onclick = () => revokeChat();
+function clearGrants() {
+  revokeChat();
+  web.clear();
+}
+clearGrants();
+let session = fresh(!cfg.saveHistory),
+  controller;
+window.addEventListener("pagehide", () => controller?.abort());
+const scroll = () => (chat.scrollTop = chat.scrollHeight);
+function status(text) {
+  $("status").hidden = !text;
+  $("status").textContent = text;
+}
+function report(error) {
+  status(error.message || String(error));
+}
+window.addEventListener("unhandledrejection", (event) => report(event.reason));
+async function showTab() {
+  const url = pageAddress(await active());
+  $("dot").classList.toggle("on", !!url);
+  $("host").textContent = url
+    ? new URL(url).host
+    : tr(
+        "Click the extension icon on the page to grant access",
+        "Для доступа нажмите значок расширения на странице",
+      );
+}
+chrome.tabs.onActivated.addListener(showTab);
+chrome.tabs.onUpdated.addListener((id, changes, t) => {
+  if (t.active && (changes.url || changes.status)) showTab();
+});
+chrome.runtime.onMessage.addListener(() => {
+  showTab();
+});
+function copy(get) {
+  return button("copy", tr("Copy", "Копировать"), async (e) => {
+    const btn = e.currentTarget;
+    try {
+      await navigator.clipboard.writeText(get());
+      icon(btn, "check", btn.title);
+      setTimeout(() => icon(btn, "copy", btn.title), 1200);
+    } catch (err) {
+      report(err);
+    }
+  });
+}
+function message(entry, preview = entry.content) {
+  const block = el("article", null, entry.role);
+  if (entry.role === "tool") {
+    const details = el("details");
+    details.append(el("summary", entry.name), el("pre", preview));
+    details.open = !!entry.direct;
+    block.append(
+      copy(() => preview),
+      details,
+    );
+    if (entry.direct) messageActions(block, details, entry, cfg, send, !!controller);
+    if (entry.draft) {
+      const actions = el("div", null, "draft-actions");
+      const edit = el("button", tr("Review draft", "Открыть черновик") + " · " + entry.draft);
+      edit.disabled = !!controller;
+      edit.onclick = () => openTool(JSON.parse(entry.content).args);
+      actions.append(edit);
+      block.append(actions);
+    }
+    if (entry.name === "web_search" && entry.manual) {
+      const engine = Object.hasOwn(tabProviders, entry.engine) ? entry.engine : "ddgTab";
+      const provider = engine === "yandexTab" ? tr("Yandex", "Яндекс") : tabProviders[engine];
+      const link = el("a", tr("Open search in ", "Открыть поиск · ") + provider);
+      link.href = tabTarget(new URLSearchParams({ q: entry.manual }), engine);
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      block.append(link);
+    }
+    chat.append(block);
+    return;
+  }
+  const bar = el("div", null, "bar");
+  bar.append(
+    el("b", entry.role === "user" ? tr("You", "Вы") : "Dude Mumblekin"),
+    copy(() => entry.content),
+  );
+  const body = el("div");
+  block.append(bar);
+  if (entry.images?.length) {
+    const row = el("div", null, "pictures");
+    row.append(...entry.images.map(picture));
+    block.append(row);
+  }
+  block.append(body);
+  if (entry.role === "user") messageActions(block, body, entry, cfg, send, !!controller);
+  chat.append(block);
+  const update = () => {
+    renderMarkdown(body, entry.content, (part) => {
+      for (const node of part.querySelectorAll("pre")) {
+        const code = node.querySelector("code");
+        if (code) node.prepend(copy(() => code.textContent));
+      }
+    });
+    if (entry.interrupted && !block.querySelector("small"))
+      block.append(el("small", tr("Interrupted", "Прервано")));
+  };
+  update();
+  return { body, update, block };
+}
+let live;
+function meter() {
+  const draft = blocks.value().trimStart();
+  const stats = live || usage(session, cfg, !blocks.count && draft.startsWith("/") ? "" : draft);
+  if (!live && photos.items.length) {
+    stats.used += photos.items.length * 1024;
+    stats.estimated = true;
+  }
+  const { used, capacity, estimated } = stats;
+  const percent = (used * 100) / capacity;
+  const format = (n) => n.toLocaleString(cfg.lang, { maximumFractionDigits: 1 });
+  const pct = percent > 0 && percent < 0.1 ? "<" + format(0.1) : format(percent);
+  $("meter").textContent =
+    (estimated && used ? "≈ " : "") + format(Math.ceil(used)) + " / " + format(capacity) + " · " + pct + "%";
+  $("contextUsage").title = estimated
+    ? tr("Estimated tokens including draft", "Оценка в токенах с учётом черновика")
+    : tr(
+        "Last model request and response, in tokens",
+        "Последний запрос и ответ по данным модели, в токенах",
+      );
+  $("contextBar").value = percent;
+  $("contextBar").classList.toggle("empty", !used);
+  $("contextUsage").classList.toggle(
+    "high",
+    percent >= cfg.compactPercent || used + cfg.max_tokens >= capacity,
+  );
+}
+const roleSelect = $("assistantRole");
+roleSelect.onchange = async () => {
+  const role = roleSelect.value;
+  if (controller) return;
+  roleSelect.disabled = true;
+  try {
+    const { config = {} } = await chrome.storage.local.get("config");
+    await chrome.storage.local.set({ config: { ...config, role } });
+    cfg.role = role;
+    delete session.routing;
+    clearGrants();
+    commands.close();
+    if (!session.entries.length) render();
+    else {
+      toolCount();
+      meter();
+    }
+  } catch (error) {
+    roleSelect.value = cfg.role;
+    report(error);
+  } finally {
+    roleSelect.disabled = !!controller;
+  }
+};
+function toolCount(router = createRouter(cfg, session)) {
+  roleSelect.title = tr(...roles[cfg.role].hint);
+  const names = router.functions.map((t) => t.function.name);
+  const total = tools.length + cfg.customTools.length + (cfg.pageTools?.length || 0);
+  const info = [
+    tr("Available to role", "Доступно роли") + " · " + router.allowed.length,
+    ...(router.groups.length ? [tr("Groups", "Группы") + " · " + router.groups.join(", ")] : []),
+    ...names,
+  ].join("\n");
+  $("enabled").title = info;
+  $("enabled").textContent =
+    tr("Tools", "Инструменты") + " · " + names.length + "/" + (total + (router.helper ? 1 : 0));
+  $("routerBadge").textContent = tr(...routingModes[router.mode]);
+  $("routerBadge").title = "Tool Router · " + info;
+}
+$("routerBadge").onclick = () => {
+  $("settings").click();
+  const section = document.querySelector('[data-group="router"]');
+  section.open = true;
+  $("routerMode").focus();
+};
+function showStats(stats = {}) {
+  const group = $("gpuStats");
+  group.hidden = cfg.provider !== "browser";
+  if (group.hidden) return;
+  const speed = (value) =>
+    Number.isFinite(value) && value > 0
+      ? value.toLocaleString(cfg.lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " t/s"
+      : "—";
+  $("ppSpeed").textContent = "pp " + speed(stats.pp);
+  $("ppSpeed").title = tr(
+    "Prompt processing speed, excluding cached tokens",
+    "Скорость обработки новых входных токенов без кешированных",
+  );
+  $("tgSpeed").textContent = "tg " + speed(stats.tg);
+  $("tgSpeed").title = tr("Generation speed in tokens per second", "Скорость генерации в токенах в секунду");
+  if (stats.steps > 0 && stats.genMs > 0) {
+    const seconds = (stats.genMs / 1000).toLocaleString(cfg.lang, { maximumFractionDigits: 3 });
+    $("tgSpeed").title += tr(
+      ` · Last call: ${stats.steps} tokens in ${seconds} s (first token counted in pp)`,
+      ` · Последний вызов: ${stats.steps} токенов за ${seconds} с (первый токен учтён в pp)`,
+    );
+  }
+  const details = loadedDetails(cfg);
+  if (details) $("tgSpeed").title += "\n" + details;
+  const cache = $("cacheRate");
+  const percent = stats.cache?.toLocaleString(cfg.lang, { maximumFractionDigits: 1 });
+  cache.textContent = "cache " + (percent ? percent + "%" : "—");
+  const description = tr("Input tokens reused from KV cache", "Входные токены из KV-кеша");
+  cache.title = description + (stats.total ? " · " + stats.cached + " / " + stats.total : "");
+}
+function render() {
+  translate(cfg.lang);
+  roleSelect.replaceChildren(...Object.entries(roles).map(([id, role]) => new Option(tr(...role.label), id)));
+  roleSelect.value = cfg.role;
+  roleSelect.setAttribute("aria-label", tr("Assistant role", "Роль напарника"));
+  showStats();
+  const enter = cfg.sendKey === "enter";
+  $("sendHint").textContent = enter ? "Enter" : "Ctrl + Enter";
+  $("sendHint").title = (enter ? "Shift + Enter" : "Enter") + tr(" for a new line", " для новой строки");
+  $("send").setAttribute("aria-keyshortcuts", enter ? "Enter" : "Control+Enter");
+  blocks.render();
+  commands.close();
+  $("commandMenu").setAttribute("aria-label", tr("Slash commands", "Слеш-команды"));
+  showTab();
+  chat.replaceChildren();
+  status("");
+  $("private").hidden = !session.temporary;
+  $("model").textContent = cfg.provider === "browser" ? browserModels[cfg.model].label : cfg.model;
+  $("model").title = cfg.base;
+  toolCount();
+  $("export").disabled = !session.entries.length;
+  if (!session.entries.length) {
+    const welcome = el("div", null, "welcome"),
+      image = el("img");
+    image.src = "icons/bormotunchik" + tr("-en", "") + ".png";
+    image.alt = "Dude Mumblekin";
+    welcome.append(image, el("h2", tr("How can I help?", "Чем помочь?")));
+    const router = createRouter(cfg, session);
+    const available = new Set(
+      (router.mode === "minimal" ? router.functions : router.allowed).map((t) => t.function.name),
+    );
+    for (const group of visibleGroups(cfg.collection)) {
+      const section = el("details", null, "ai-section");
+      const summary = el("summary");
+      summary.append(el("b", group.title));
+      section.append(summary);
+      section.open = group.id === "start";
+      for (const item of group.items) {
+        if (
+          item.original?.tool &&
+          !item.original.tool.split(" ").every((name) => available.has(name)) &&
+          item.text === item.original.text
+        )
+          continue;
+        const btn = el("button", item.text.trim().split("\n")[0]);
+        btn.title = item.text;
+        btn.onclick = () => {
+          input.value = item.text;
+          resize();
+          input.focus();
+        };
+        section.append(btn);
+      }
+      if (section.childElementCount > 1) {
+        sectionHeading(summary, group.glyph, section.childElementCount - 1);
+        welcome.append(section);
+      }
+    }
+    chat.append(welcome);
+  } else session.entries.forEach((e) => message(e));
+  scroll();
+  meter();
+}
+function resize() {
+  meter();
+  input.style.height = "auto";
+  input.style.height = input.scrollHeight + "px";
+}
+input.oninput = resize;
+window.addEventListener("copilot-font-change", () => {
+  resize();
+  for (const part of chat.querySelectorAll(".ai-md-part")) part.style.removeProperty("--md-height");
+});
+const blocks = pastedText(input, () => {
+  commands.close();
+  resize();
+});
+const photos = attachments(cfg, status, meter);
+const commands = attachCommands(cfg, input, resize, send);
+let activityTimer;
+function busy(value) {
+  roleSelect.disabled = value;
+  $("routerBadge").disabled = value;
+  const state = $("status");
+  clearInterval(activityTimer);
+  if (value) {
+    const frames = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const start = performance.now();
+    let frame = 0;
+    const tick = () => {
+      const icon = reduced.matches ? "" : frames[frame++ % frames.length] + " ";
+      const text = icon + Math.floor((performance.now() - start) / 1000) + tr(" s", " с");
+      if (state.dataset.activity !== text) state.dataset.activity = text;
+    };
+    tick();
+    activityTimer = setInterval(tick, cfg.provider === "browser" ? 500 : 100);
+  } else {
+    delete state.dataset.activity;
+  }
+  document.body.classList.toggle("webgpu-busy", value && cfg.provider === "browser");
+  commands.close();
+  for (const id of ["new", "settings", "history", "export", "attach", "capture"]) $(id).disabled = value;
+  icon($("send"), value ? "stop" : "send", value ? tr("Stop", "Остановить") : tr("Send", "Отправить"));
+  $("send").classList.toggle("running", value);
+  for (const edit of document.querySelectorAll(
+    ".draft-actions button,#attachments button,.message-actions button,.message-editor button,.message-editor textarea",
+  ))
+    edit.disabled = value;
+}
+async function loadModel(signal) {
+  const bar = $("modelProgress");
+  try {
+    await prepare(cfg, signal, (text, percent) => {
+      if (signal.aborted) return;
+      status(text);
+      if (Number.isFinite(percent)) bar.value = percent;
+      else bar.removeAttribute("value");
+      bar.hidden = false;
+    });
+    showStats();
+  } finally {
+    bar.hidden = true;
+  }
+}
+
+async function loadSavedModel() {
+  controller = new AbortController();
+  const { signal } = controller;
+  busy(true);
+  try {
+    await loadModel(signal);
+    status(tr("Model ready", "Модель готова") + " · " + browserModels[cfg.model].label);
+  } catch (e) {
+    status(
+      signal.aborted
+        ? tr("Loading stopped", "Загрузка остановлена")
+        : tr("Settings saved. Model failed to load", "Настройки сохранены. Не удалось загрузить модель") +
+            " · " +
+            e.message,
+    );
+  } finally {
+    controller = null;
+    busy(false);
+    $("export").disabled = !session.entries.length;
+  }
+}
+
+async function send(replay) {
+  if (controller) return;
+  if (photos.loading) return status(tr("Preparing images…", "Подготовка изображений…"));
+  const images = replay ? replay.entry.images || [] : photos.items.slice();
+  const prompt = replay
+    ? replay.prompt
+    : blocks.value().trim() || (images.length ? tr("Describe the images.", "Опиши изображения.") : "");
+  if (!prompt) return;
+  const slash = replay
+    ? !!replay.entry.direct
+    : !blocks.startsWithPaste && input.value.trimStart().startsWith("/") && prompt.startsWith("/");
+  if (images.length) {
+    try {
+      checkImages(cfg);
+    } catch (e) {
+      report(e);
+      return;
+    }
+    if (slash)
+      return status(tr("Remove images before using commands", "Уберите изображения перед запуском команды"));
+  }
+  const cmd = slash ? parseCommand(prompt) : null;
+  const manual = cmd?.name === "compress",
+    direct = !!cmd?.tool;
+  if (replay && slash && !direct) {
+    status(tr("Enter a direct tool command", "Введите прямую команду инструмента"));
+    return;
+  }
+  if (cmd?.name === "tools") {
+    if (cmd.arg.toLowerCase() !== "reset") return status("/tools reset");
+    delete session.routing;
+    session.tokenUsage = null;
+    input.value = "";
+    commands.close();
+    resize();
+    toolCount();
+    status(tr("Tool selection reset", "Подключённые инструменты сброшены"));
+    try {
+      await save(session);
+    } catch (error) {
+      report(error);
+    }
+    return;
+  }
+  if (cmd?.name === "reasoning") {
+    if (!cmd.arg) {
+      input.value = "/reasoning ";
+      input.focus();
+      commands.suggest();
+      return;
+    }
+    try {
+      const changed = await changeReasoning(cfg, cmd.arg);
+      if (!replay && blocks.value().trim() === prompt) {
+        input.value = "";
+        blocks.clear();
+      }
+      commands.close();
+      resize();
+      status(changed);
+    } catch (error) {
+      report(error);
+    }
+    return;
+  }
+  if (slash && !manual && !direct) {
+    status(tr("Unknown command. Type / for commands", "Неизвестная команда. Введите / для выбора"));
+    return;
+  }
+  if (direct && !activeTools(cfg).some((t) => t.function.name === cmd.tool)) {
+    if (cfg.enabled.includes(cmd.tool))
+      return status(
+        tr(
+          "Switch to Developer or Agent for this command",
+          "Для этой команды выберите Разработчика или Агента",
+        ),
+      );
+    status(tr("Enable this tool in settings", "Включите инструмент в настройках") + " · " + cmd.tool);
+    return;
+  }
+  if ((manual || cmd?.name === "tab") && cmd.arg) {
+    status(tr("This command takes no arguments", "Команда без параметров"));
+    return;
+  }
+  if (direct && cmd.name !== "tab" && !cmd.arg) {
+    status(
+      prompt +
+        " " +
+        (cmd.name === "js"
+          ? "return 6 * 7"
+          : cmd.name === "search"
+            ? tr("query", "запрос")
+            : "https://example.com/"),
+    );
+    return;
+  }
+  if (manual && !session.entries.some((e) => e.role === "user")) {
+    status(tr("No history to compress", "Нет истории для сжатия"));
+    return;
+  }
+  if (
+    !direct &&
+    session.base &&
+    session.base !== cfg.base &&
+    !confirm(
+      tr("Send this chat history to the new endpoint? ", "Отправить историю этого чата на новый сервер? ") +
+        cfg.base,
+    )
+  )
+    return;
+  const index = replay ? session.entries.indexOf(replay.entry) : -1;
+  if (
+    replay &&
+    (index < 0 ||
+      (index < session.entries.length - 1 &&
+        !confirm(
+          tr(
+            "Resend and delete all later messages and results in this chat?",
+            "Отправить заново и удалить все последующие сообщения и результаты в этом чате?",
+          ),
+        )))
+  )
+    return;
+  function replaceTail() {
+    if (!replay) return;
+    if (
+      index === 0 &&
+      session.title === (replay.entry.prompt || replay.entry.content).slice(0, direct ? 60 : 65)
+    )
+      session.title = "";
+    truncateChat(session, index);
+    while (chat.childElementCount > index) chat.lastElementChild.remove();
+  }
+  controller = new AbortController();
+  const { signal } = controller;
+  busy(true);
+  status(tr("Connecting…", "Подключаюсь…"));
+  let tab, reply, view, timer;
+  const append = (entry, preview) => {
+    session.entries.push(entry);
+    const node = message(entry, preview);
+    scroll();
+    return node;
+  };
+  function recordCommand(result, failed = false) {
+    if (!replay && blocks.value().trim() === prompt) {
+      input.value = "";
+      blocks.clear();
+    }
+    replaceTail();
+    chat.querySelector(".welcome")?.remove();
+    session.title ||= prompt.slice(0, 60);
+    session.model ||= cmd.name === "js" ? "JavaScript" : "/" + cmd.name;
+    const content =
+      cmd.name === "js" || failed
+        ? result
+        : prompt + "\n" + tr("Preview not saved", "Предпросмотр не сохранён");
+    append({ role: "tool", name: "/" + cmd.name, direct: true, prompt, content }, result);
+    resize();
+  }
+  function finish(interrupted = false) {
+    clearTimeout(timer);
+    if (!reply) return;
+    reply.interrupted = interrupted;
+    view.body.classList.remove("ai-streaming");
+    view.update();
+    reply = null;
+    view = null;
+  }
+  function delta(text) {
+    if (!reply) {
+      reply = { role: "assistant", content: "" };
+      view = append(reply);
+      view.body.classList.add("ai-streaming");
+    }
+    reply.content += text;
+    if (live) live.used += new TextEncoder().encode(text).length / 3;
+    if (!timer)
+      timer = setTimeout(() => {
+        timer = null;
+        const stick = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 100;
+        meter();
+        view.update();
+        if (stick) scroll();
+      }, 90);
+  }
+  try {
+    if (direct) {
+      status(cmd.tool + "…");
+      if (cmd.name === "tab") tab = await bindTab();
+      const result = await directCommand(cmd, {
+        cfg,
+        signal,
+        web,
+        tab,
+        approve: chatApprover(cfg, tab, signal, true),
+      });
+      recordCommand(result);
+      status("");
+      return;
+    }
+    const permission =
+      cfg.provider === "browser" || chrome.permissions.request(originsFor(cfg.base)).catch(() => false);
+    tab = await bindTab();
+    if (!(await permission)) throw Error(tr("Model access declined", "Нет доступа к модели"));
+    signal.throwIfAborted();
+    if (cfg.provider === "browser") await loadModel(signal);
+    if (!replay && blocks.value().trim() === prompt) {
+      input.value = "";
+      blocks.clear();
+    }
+    resize();
+    if (!manual) {
+      replaceTail();
+      chat.querySelector(".welcome")?.remove();
+      session.title ||= prompt.slice(0, 65);
+      session.tokenUsage = null;
+      session.model = cfg.model;
+      session.base = cfg.base;
+      append({ role: "user", content: prompt, ...(images.length ? { images } : {}) });
+      if (!replay) photos.clear();
+    }
+    session.pending = true;
+    await save(session);
+    showStats();
+    const compressed = await runAgent({
+      web,
+      onStats: showStats,
+      onRoute: toolCount,
+      manual,
+      onContext(stats) {
+        live = stats;
+        meter();
+      },
+      discard() {
+        clearTimeout(timer);
+        timer = null;
+        if (!reply) return;
+        view.block.remove();
+        session.entries.pop();
+        view = null;
+        reply = null;
+      },
+      extend: (limit, next) =>
+        confirm(
+          tr(
+            "Tool call limit reached. Increase for this request only?",
+            "Достигнут лимит вызовов. Увеличить только для этого запроса?",
+          ) +
+            " " +
+            limit +
+            " → " +
+            next,
+        ),
+      cfg,
+      session,
+      tab,
+      signal,
+      delta,
+      status,
+      approve: chatApprover(cfg, tab, signal),
+      log: (name, args, result) => {
+        finish();
+        timer = null;
+        if (isPageTool(name)) {
+          append({
+            role: "tool",
+            name,
+            content: JSON.stringify({
+              id: args.id,
+              frame: args.frame,
+              tabId: result.tabId ?? args.tabId,
+              closed: result.closed,
+              result: result.error ?? result.total ?? result.tabs?.length ?? "OK",
+            }),
+          });
+          return;
+        }
+        let metadata = result;
+        if (!result.error) {
+          if (name === "web_search") metadata = result.results.map(({ title, url }) => ({ title, url }));
+          else if (name === "read_current_tab" || name === "web_fetch")
+            metadata = {
+              title: result.title,
+              url: result.url,
+              length: result.text.length,
+              offset: result.offset,
+            };
+        }
+        append({
+          role: "tool",
+          name,
+          draft: name === "draft_js_tool" ? result.draft : undefined,
+          engine: name === "web_search" ? cfg.searchProvider : undefined,
+          manual: name === "web_search" && result.error ? args.query : undefined,
+          content: JSON.stringify({ args, result: metadata }, null, 2),
+        });
+      },
+    });
+    finish();
+    status(manual ? tr("Messages compressed", "Сжато сообщений") + " · " + compressed : "");
+  } catch (e) {
+    finish(true);
+    if (direct && !signal.aborted && e.name !== "NotAllowedError")
+      recordCommand(prompt + "\n\n" + e.message, true);
+    status(signal.aborted ? tr("Stopped", "Остановлено") : e.message);
+  } finally {
+    tab?.close();
+    session.pending = false;
+    live = null;
+    controller = null;
+    toolCount();
+    meter();
+    busy(false);
+    $("export").disabled = !session.entries.length;
+    await save(session);
+  }
+}
+$("send").onclick = () => (controller ? controller.abort() : send());
+function select(next) {
+  if (
+    session.temporary &&
+    session.entries.length &&
+    !confirm(tr("Discard temporary chat?", "Закрыть временный чат без сохранения?"))
+  )
+    return;
+  clearGrants();
+  session = next;
+  blocks.clear();
+  photos.clear();
+  input.value = "";
+  resize();
+  $("sessions").close();
+  render();
+  if (session.pending) status(tr("Previous request interrupted", "Предыдущий запрос был прерван"));
+  input.focus();
+}
+$("new").onclick = () => select(fresh(!cfg.saveHistory));
+$("temporary").onclick = () => select({ ...fresh(true), explicitTemporary: true });
+async function history() {
+  const list = $("list");
+  list.replaceChildren();
+  const dialog = $("sessions");
+  let pending;
+  function cancelDelete() {
+    if (!pending) return;
+    const { box, trigger } = pending;
+    pending = null;
+    box.remove();
+    trigger.focus({ preventScroll: true });
+  }
+  dialog.oncancel = (e) => {
+    if (!pending) return;
+    e.preventDefault();
+    cancelDelete();
+  };
+  function askDelete(item, trigger) {
+    const same = pending?.trigger === trigger;
+    cancelDelete();
+    if (same) return;
+    const box = el("div", null, "delete-chat");
+    const question = el("span", tr("Delete chat?", "Удалить чат?"));
+    const cancel = el("button", tr("Cancel", "Отмена"));
+    const confirmDelete = el("button", tr("Delete", "Удалить"), "confirm-delete");
+    cancel.onclick = cancelDelete;
+    confirmDelete.onclick = async () => {
+      list.inert = true;
+      try {
+        await remove(item.id);
+        if (item.id === session.id) {
+          clearGrants();
+          session = fresh(!cfg.saveHistory);
+          blocks.clear();
+          photos.clear();
+          render();
+        }
+        await history();
+      } catch (error) {
+        question.textContent = error.message;
+      } finally {
+        list.inert = false;
+      }
+    };
+    box.append(question, cancel, confirmDelete);
+    trigger.parentElement.after(box);
+    pending = { box, trigger };
+    cancel.focus({ preventScroll: true });
+    box.scrollIntoView({ block: "nearest" });
+  }
+  const items = await all();
+  if (!items.length) list.append(el("p", tr("No saved chats", "Нет сохранённых диалогов")));
+  for (const item of items) {
+    const row = el("div", null, "row"),
+      open = el("button", item.title);
+    open.append(el("small", new Date(item.updated).toLocaleString(cfg.lang) + " · " + item.model));
+    open.onclick = () => select(item);
+    row.append(
+      open,
+      button("pencil", tr("Rename", "Переименовать"), async () => {
+        const title = prompt(tr("Chat title", "Название чата"), item.title)?.trim();
+        if (title) {
+          item.title = title;
+          if (item.id === session.id) session.title = title;
+          await save(item);
+          history();
+        }
+      }),
+      button("trash-2", tr("Delete", "Удалить"), (e) => askDelete(item, e.currentTarget)),
+    );
+    list.append(row);
+  }
+}
+$("history").onclick = () => {
+  history();
+  $("sessions").showModal();
+};
+$("export").onclick = () => {
+  const md = [
+    "# " + session.title,
+    session.model,
+    ...session.entries.map(
+      (e) =>
+        "## " +
+        (e.name || e.role) +
+        "\n\n" +
+        (e.role === "tool"
+          ? "~~~json\n" + e.content + "\n~~~"
+          : e.content + (e.images || []).map((url) => "\n\n![Image](" + url + ")").join("")),
+    ),
+  ].join("\n\n");
+  const link = el("a");
+  link.download = "Dude-Mumblekin-" + session.id + ".md";
+  link.href = URL.createObjectURL(new Blob([md], { type: "text/markdown" }));
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+};
+document
+  .querySelectorAll("[data-close]")
+  .forEach((btn) => (btn.onclick = () => btn.closest("dialog").close()));
+function applySettings() {
+  if (!cfg.routerRemember || session.routing?.role !== cfg.role || session.routing?.mode !== cfg.routerMode)
+    delete session.routing;
+  clearGrants();
+  if (!session.entries.length && !session.explicitTemporary) session.temporary = !cfg.saveHistory;
+  render();
+}
+settings(cfg, (loadNow) => {
+  applySettings();
+  if (cfg.provider !== "browser") return;
+  if (loadNow) return loadSavedModel();
+  status(
+    isLoaded(cfg)
+      ? tr("Model ready", "Модель готова")
+      : tr(
+          "Settings saved. Model loads on first request.",
+          "Настройки сохранены. Модель загрузится при первом запросе.",
+        ),
+  );
+});
+const openTool = customEditor(cfg, web, () => {
+  toolCount();
+  meter();
+});
+settingsTransfer(cfg, () => {
+  openTool.render();
+  applySettings();
+  status(tr("Settings imported", "Настройки импортированы"));
+});
+watchMarkdownWidth(chat);
+render();

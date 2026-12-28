@@ -1,0 +1,536 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dude Mumblekin</title>
+    <link rel="stylesheet" href="styles/panel.css" />
+    <script type="module" src="sidepanel.js"></script>
+  </head>
+  <body>
+    <header>
+      <button id="history" data-icon="history" data-label="History|История"></button>
+      <div class="identity">
+        <strong>Dude Mumblekin</strong>
+        <span id="model"></span>
+      </div>
+      <button id="new" data-icon="plus" data-label="New chat|Новый чат"></button>
+      <button id="export" data-icon="download" data-label="Export Markdown|Сохранить Markdown"></button>
+      <button id="settings" data-icon="settings" data-label="Settings|Настройки"></button>
+    </header>
+    <div id="source">
+      <span id="dot"></span><span id="host"></span
+      ><span id="private" hidden data-i="Temporary|Временный"></span>
+    </div>
+    <main id="chat"></main>
+    <section id="status" role="status" hidden></section>
+    <progress id="modelProgress" aria-labelledby="status" max="100" hidden></progress>
+    <footer>
+      <div id="contextUsage">
+        <div class="hint">
+          <select id="assistantRole"></select>
+          <span id="contextLabel" data-i="Context|Контекст"></span><span id="meter"></span>
+        </div>
+        <progress id="contextBar" aria-labelledby="contextLabel" max="100" value="0"></progress>
+      </div>
+      <div id="commandMenu" role="listbox" hidden></div>
+      <div id="pastedText"></div>
+      <div id="attachments" class="pictures"></div>
+      <input type="file" id="pictures" accept="image/png,image/jpeg,image/webp" multiple hidden />
+      <div id="composer">
+        <textarea
+          rows="2"
+          id="input"
+          aria-controls="commandMenu"
+          aria-autocomplete="list"
+          data-label="Ask Dude Mumblekin · / for commands|Спросите напарника · / для команд"
+        ></textarea>
+        <button id="attach" data-icon="plus" data-label="Attach images|Добавить изображения"></button>
+        <button
+          id="capture"
+          data-icon="camera"
+          data-label="Capture visible tab|Снимок видимой части вкладки"
+        ></button>
+        <button id="send" data-icon="send" data-label="Send|Отправить"></button>
+      </div>
+      <div class="hint input-hint">
+        <span id="enabled"></span>
+        <button id="routerBadge" type="button"></button>
+        <span id="gpuStats" hidden>
+          <span id="ppSpeed"></span><span id="tgSpeed"></span><span id="cacheRate"></span>
+        </span>
+        <span id="sendHint"></span>
+      </div>
+    </footer>
+    <dialog id="cropDialog">
+      <small
+        data-i="Drag to select a region or keep the entire screenshot.|Выделите область мышью или оставьте весь снимок."
+      ></small>
+      <canvas id="crop"></canvas>
+      <div class="buttons">
+        <button data-close data-i="Cancel|Отмена"></button
+        ><button id="fullShot" data-i="Reset|Сбросить"></button
+        ><button id="keepShot" class="primary" data-i="Attach|Добавить"></button>
+      </div>
+    </dialog>
+    <dialog id="sessions">
+      <header>
+        <strong data-i="Chats|Диалоги"></strong
+        ><button data-close data-icon="x" data-label="Close|Закрыть"></button>
+      </header>
+      <button class="primary" id="temporary" data-i="New temporary chat|Новый временный чат"></button>
+      <div id="list"></div>
+    </dialog>
+    <dialog id="options">
+      <header>
+        <strong data-i="Settings|Настройки"></strong
+        ><button data-close data-icon="x" data-label="Close|Закрыть"></button>
+      </header>
+      <form id="config">
+        <div class="settings-scroll">
+          <div class="buttons transfer-buttons">
+            <button type="button" id="settingsExport" data-i="Export settings|Экспорт настроек"></button>
+            <button type="button" id="settingsImport" data-i="Import settings|Импорт настроек"></button>
+            <input id="settingsFile" type="file" accept=".json,application/json" hidden />
+          </div>
+          <div class="appearance">
+            <label
+              ><span data-i="Language|Язык"></span
+              ><select name="lang">
+                <option value="ru">Русский</option>
+                <option value="en">English</option>
+              </select></label
+            >
+            <label
+              ><span data-i="Theme|Тема"></span
+              ><select id="theme">
+                <option value="system" data-i="System|Системная"></option>
+                <option value="light" data-i="Light|Светлая"></option>
+                <option value="dark" data-i="Dark|Тёмная"></option></select
+            ></label>
+            <label class="font-choice"
+              ><span data-i="Font size|Размер шрифта"></span>
+              <select id="fontSize">
+                <option value="auto" data-i="Default|По умолчанию"></option>
+              </select>
+            </label>
+            <label class="font-choice">
+              <span data-i="Send message|Отправка"></span>
+              <select name="sendKey">
+                <option value="ctrlEnter">Ctrl + Enter</option>
+                <option value="enter">Enter</option>
+              </select>
+            </label>
+          </div>
+          <details class="ai-section" data-group="model" data-glyph="layers-2" open>
+            <summary><b data-i="Connection|Подключение"></b></summary>
+            <div class="ai-section-body">
+              <label
+                ><span data-i="Provider|Провайдер"></span
+                ><select name="provider">
+                  <option value="local">Local LLM</option>
+                  <option value="browser">Browser WebGPU · wllama</option>
+                  <option>OpenAI</option>
+                  <option>DeepSeek</option>
+                  <option>OpenRouter</option>
+                  <option value="custom">OpenAI-compatible</option>
+                  <option disabled>OpenAI OAuth · ChatGPT</option>
+                </select></label
+              >
+              <small
+                data-i="ChatGPT sign-in is unavailable. A local server is required.|Вход через ChatGPT пока недоступен. Потребуется локальный сервер."
+              ></small>
+              <div id="server">
+                <small id="origin"></small><label>Base URL<input type="url" required name="base" /></label>
+                <label
+                  ><span data-i="API key|API-ключ"></span
+                  ><input name="key" type="password" autocomplete="off"
+                /></label>
+                <label
+                  ><input type="checkbox" id="rememberKey" /><span
+                    data-i="Remember API key|Запомнить API-ключ"
+                  ></span
+                ></label>
+                <small id="keyWarning" hidden
+                  data-i="The key will be stored without encryption in this Chrome profile for this API URL.|Ключ сохранится без шифрования в этом профиле Chrome для указанного адреса API."
+                ></small>
+                <button type="button" id="forgetKey" hidden data-i="Delete saved key|Удалить сохранённый ключ"></button>
+                <label
+                  ><span data-i="Model|Модель"></span><input name="model" required list="models" /><datalist
+                    id="models"
+                  ></datalist
+                ></label>
+                <label
+                  ><input type="checkbox" id="serverVision" /><span
+                    data-i="Model accepts images (Vision)|Модель принимает изображения (Vision)"
+                  ></span
+                ></label>
+                <small id="visionInfo"></small>
+                <button type="button" id="load" data-i="Load models|Загрузить модели"></button
+                ><small id="feedback"></small>
+              </div>
+              <div id="gpu" hidden>
+                <label
+                  ><span data-i="Model|Модель"></span
+                  ><select id="gpuModel"></select
+                ></label>
+                <small id="gpuRating"></small>
+                <a id="gpuDownload" target="_blank" rel="noopener noreferrer"></a>
+                <label
+                  ><span data-i="Source|Источник"></span
+                  ><select id="gpuSource">
+                    <option value="hf">Hugging Face</option>
+                    <option value="file" data-i="Local file|Локальный файл"></option></select
+                ></label>
+                <label id="gpuFileLabel"
+                  ><small id="gpuSelected"></small><input type="file" id="gpuFile" /><small
+                    data-i="Reselect after closing the panel.|После закрытия панели выберите файл заново."
+                  ></small
+                ></label>
+                <div id="gpuImages" hidden>
+                  <label><input type="checkbox" id="gpuVision" />Vision</label>
+                  <div id="projectorBox">
+                    <a id="projectorLink" target="_blank" rel="noopener noreferrer"></a
+                    ><input type="file" id="projectorFile" accept=".gguf" />
+                  </div>
+                </div>
+                <small id="gpuCache"></small>
+                <label
+                  ><span data-i="Context|Контекст"></span
+                  ><select id="gpuContext">
+                    <option value="8">8K</option>
+                    <option value="16">16K</option>
+                    <option value="32">32K</option>
+                    <option value="64">64K</option>
+                    <option value="128">128K</option>
+                  </select></label
+                >
+                <label
+                  ><span data-i="KV cache|KV-кеш"></span
+                  ><select id="gpuKV">
+                    <option value="auto">Auto</option>
+                    <option value="f16">FP16</option>
+                    <option value="q8_0">Q8_0</option>
+                    <option value="q4_0">Q4_0</option>
+                  </select></label
+                >
+                <small id="gpuSize"></small>
+                <label><input id="gpuThink" type="checkbox" />Thinking</label>
+                <label
+                  ><span data-i="Max output|Макс. вывод"></span><input type="number" id="gpuOutput" min="64"
+                /></label>
+                <small
+                  data-i="Runs in this panel without a model server.|Модель работает в панели без сервера."
+                ></small>
+                <button type="button" id="gpuCheck" data-i="Check WebGPU|Проверить WebGPU"></button>
+                <small id="gpuHardware"></small>
+                <button type="button" id="gpuUnload" hidden data-i="Unload|Выгрузить"></button>
+                <button
+                  type="button"
+                  id="gpuDelete"
+                  hidden
+                  data-i="Delete cached model|Удалить из кеша"
+                ></button>
+              </div>
+            </div>
+          </details>
+          <details class="ai-section" data-group="output" data-glyph="sliders-horizontal">
+            <summary><b data-i="Generation|Генерация"></b></summary>
+            <div class="ai-section-body">
+              <label
+                ><span data-i="Context (tokens)|Контекст (токены)"></span
+                ><input name="context" type="number" min="2048" max="4194304" required
+              /></label>
+              <label
+                ><span data-i="Max output|Макс. вывод"></span
+                ><input name="max_tokens" type="number" min="128" max="1048576" required
+              /></label>
+              <label
+                >Reasoning<select name="reasoning">
+                  <option value="">Default</option>
+                  <option>none</option>
+                  <option>low</option>
+                  <option>medium</option>
+                  <option>high</option>
+                  <option>xhigh</option>
+                  <option>max</option>
+                </select></label
+              >
+              <label
+                ><span data-i="Tool calls|Вызовы"></span
+                ><input title="1–512" name="steps" type="number" min="1" max="512" required
+              /></label>
+              <label
+                ><input name="stream" type="checkbox" /><span
+                  data-i="Stream responses|Потоковые ответы"
+                ></span
+              ></label>
+            </div>
+          </details>
+          <details class="ai-section" data-group="roles" data-glyph="pencil">
+            <summary><b data-i="Assistant roles|Роли напарника"></b></summary>
+            <div class="ai-section-body">
+              <label><span data-i="Role to edit|Роль для редактирования"></span><select id="editRole"></select></label>
+              <small id="roleHint"></small>
+              <label><span data-i="Role prompt|Промпт роли"></span>
+                <textarea id="rolePrompt" rows="6" maxlength="16000"></textarea>
+              </label>
+              <button type="button" id="resetRole" data-i="Reset this prompt|Сбросить промпт роли"></button>
+              <small data-i="Roles only use tools enabled in settings. Select the active role above the chat input.|Роли используют только включённые инструменты. Активную роль выберите над полем запроса."></small>
+            </div>
+          </details>
+          <details class="ai-section" data-group="router" data-glyph="list-filter">
+            <summary><b data-i="Tool Router|Маршрутизация инструментов"></b></summary>
+            <div class="ai-section-body">
+              <label><span data-i="Tool selection|Подбор инструментов"></span>
+                <select id="routerMode"></select>
+              </label>
+              <small id="routerHelp"></small>
+              <label><input id="routerRemember" type="checkbox" />
+                <span data-i="Keep selected tools in this chat|Запоминать инструменты в этом чате"></span>
+              </label>
+              <label><input id="routerShow" type="checkbox" />
+                <span data-i="Show routing in chat|Показывать подключение в чате"></span>
+              </label>
+              <small data-i="Only enabled tools for the current role are available. Clear the selection with /tools reset.|Доступны только включённые инструменты текущей роли. Для сброса введите /tools reset."></small>
+            </div>
+          </details>
+          <details class="ai-section" data-group="tools" data-glyph="layout-grid" open>
+            <summary><b data-i="Tools|Инструменты"></b></summary>
+            <div class="ai-section-body">
+              <div id="toolSettings"></div>
+              <button type="button" id="revokeChat" disabled data-i="Reset chat permissions|Сбросить разрешения чата"></button>
+            </div>
+          </details>
+          <details class="ai-section" data-group="automation" data-glyph="panels-top-left">
+            <summary><b data-i="Browser Automation|Автоматизация браузера"></b></summary>
+            <div class="ai-section-body">
+              <small
+                data-i="Tab tools work in this window. Forms may autosave. Clicks, submissions and screenshots always need review.|Вкладки текущего окна. Формы могут сохраняться автоматически. Клики, отправка и снимки всегда требуют подтверждения."
+              ></small>
+              <label
+                ><span data-i="Preferred read permission|Предпочтительное разрешение на чтение"></span
+                ><select id="pageConsent">
+                  <option value="ask" data-i="Ask each time|Каждый раз"></option>
+                  <option value="chat" data-i="Remember in this chat|Запоминать для чата"></option>
+                  <option
+                    value="site"
+                    data-i="Remember for site and model|Запоминать для сайта и модели"
+                  ></option></select
+              ></label>
+              <button
+                type="button"
+                id="revokePage"
+                data-i="Reset read grants|Сбросить разрешения на чтение"
+              ></button>
+              <div id="automationTools"></div>
+            </div>
+          </details>
+          <details class="ai-section" data-group="custom" data-glyph="panels-top-left">
+            <summary><b data-i="Custom JS tools|Свои JS-инструменты"></b></summary>
+            <div class="ai-section-body">
+              <small
+                data-i="Changes are saved immediately. Enable run_javascript for calls. Approve once or for the chat.|Изменения сохраняются сразу. Для вызовов включите run_javascript. Можно разрешить один запуск или все в чате."
+              ></small>
+              <div id="customList"></div>
+              <p id="customError" role="alert"></p>
+              <button type="button" id="customAdd" data-i="+ New tool|+ Новый инструмент"></button>
+            </div>
+          </details>
+          <details class="ai-section" data-group="collection" data-glyph="bookmark">
+            <summary><b data-i="Prompt collection|Коллекция промптов"></b></summary>
+            <div class="ai-section-body">
+              <div id="collection"></div>
+            </div>
+          </details>
+          <details class="ai-section" data-group="compact" data-glyph="shrink">
+            <summary>
+              <b data-i="Chat history and context compression|История чатов и сжатие контекста"></b>
+            </summary>
+            <div class="ai-section-body">
+              <label
+                ><span data-i="Automatically save new chats|Автоматически сохранять новые чаты"></span
+                ><select name="saveHistory">
+                  <option value="true" data-i="On|Вкл."></option>
+                  <option value="false" data-i="Off|Выкл."></option></select
+              ></label>
+              <div class="ai-limits">
+                <label
+                  ><span data-i="Auto compact|Автосжатие"></span
+                  ><select name="autoCompact">
+                    <option value="true" data-i="On|Вкл."></option>
+                    <option value="false" data-i="Off|Выкл."></option></select
+                ></label>
+                <label
+                  ><span data-i="Threshold (%)|Порог (%)"></span
+                  ><input type="number" name="compactPercent" min="10" max="100" required
+                /></label>
+                <label
+                  ><span data-i="Summary tokens|Токены резюме"></span
+                  ><input type="number" name="summaryTokens" min="128" max="32768" required
+                /></label>
+                <label
+                  ><span data-i="Keep messages|Оставить сообщений"></span
+                  ><input type="number" name="keepMessages" min="0" max="100" step="2" required
+                /></label>
+              </div>
+              <small
+                data-i="Use /compress in the chat to summarize older messages.|Команда /compress в чате сжимает старую переписку."
+              ></small>
+            </div>
+          </details>
+          <details class="ai-section" data-group="guard" data-glyph="history">
+            <summary><b data-i="Loop protection|Защита от зацикливания"></b></summary>
+            <div class="ai-section-body">
+              <div id="guardFields"></div>
+            </div>
+          </details>
+          <details class="ai-section" data-group="web" data-glyph="search">
+            <summary><b>Web Search &amp; Web Fetch</b></summary>
+            <div class="ai-section-body">
+              <div id="webFields"></div>
+            </div>
+          </details>
+          <details class="ai-section" data-group="sandbox" data-glyph="panels-top-left">
+            <summary><b data-i="JavaScript sandbox|Песочница JavaScript"></b></summary>
+            <div class="ai-section-body">
+              <label
+                ><span data-i="Network access|Доступ к сети"></span
+                ><select name="jsNetwork">
+                  <option value="true" data-i="On|Вкл."></option>
+                  <option value="false" data-i="Off|Выкл."></option></select
+              ></label>
+              <label
+                ><span data-i="Trusted domains|Доверенные домены"></span
+                ><input name="jsDomains" maxlength="510" placeholder="example.com"
+              /></label>
+              <small
+                data-i="Up to three HTTPS GETs via Web Fetch. Leave blank to request permission per site. Trusted hosts with Chrome permission skip URL confirmation.|До трёх HTTPS GET через Web Fetch. Пустое поле — запрашивать доступ для каждого сайта. Доверенные домены с разрешением Chrome не требуют повторного подтверждения URL."
+              ></small>
+              <small
+                data-i="Run directly in chat with /js return 6 * 7|Прямой запуск в чате — /js return 6 * 7"
+              ></small>
+              <button
+                type="button"
+                id="revokeJS"
+                data-i="Require code approval again|Снова запрашивать разрешение на код"
+              ></button>
+            </div>
+          </details>
+        </div>
+        <p id="error" role="alert"></p>
+        <button id="saveConfig" class="primary" data-i="Save|Сохранить"></button>
+        <button id="saveOnly" hidden data-i="Save only|Только сохранить"></button>
+      </form>
+    </dialog>
+    <dialog id="transfer" aria-labelledby="transferTitle">
+      <header>
+        <strong id="transferTitle"></strong
+        ><button data-close data-icon="x" data-label="Close|Закрыть"></button>
+      </header>
+      <small
+        data-i="Saved settings only. No chats, API keys or grants. Check prompts, URLs and code for private information.|Только сохранённые настройки. Без чатов, ключей API и разрешений. Проверьте промпты, адреса и код на наличие личных данных."
+      ></small>
+      <div id="transferSections"></div>
+      <select id="transferMode" aria-label="Prompts / JS">
+        <option
+          value="merge"
+          data-i="Merge prompts and tools · keep local conflicts|Объединить · при совпадении оставить местные"
+        ></option>
+        <option
+          value="replace"
+          data-i="Replace selected prompts and tools|Заменить выбранные промпты и инструменты"
+        ></option>
+      </select>
+      <small
+        id="importNote"
+        data-i="Other selected settings are replaced. Imported JS starts disabled without network or page access. Review the model endpoint. Unsaved settings edits will be lost.|Остальные выбранные настройки заменяются. Импортированный JS выключен, без доступа к сети и странице. Проверьте адрес модели. Несохранённые изменения настроек будут потеряны."
+      ></small>
+      <p role="status" id="transferError"></p>
+      <div class="buttons">
+        <button data-close data-i="Cancel|Отмена"></button
+        ><button class="primary" id="transferApply"></button>
+      </div>
+    </dialog>
+    <dialog id="toolEditor" aria-labelledby="editorTitle">
+      <header>
+        <strong id="editorTitle" data-i="JavaScript tool|JS-инструмент"></strong>
+        <button data-close data-icon="x" data-label="Close|Закрыть"></button>
+      </header>
+      <small
+        data-i="Review the code before testing. The model receives the schema and results of approved calls. Keep secrets out of tools.|Проверьте код перед тестом. Модель получит описание, параметры и результаты разрешённых вызовов. Не добавляйте секреты."
+      ></small>
+      <label
+        ><span data-i="Name|Имя"></span
+        ><input id="customName" placeholder="square_number" maxlength="48" autocomplete="off"
+      /></label>
+      <label
+        ><span data-i="Description for the model|Описание для модели"></span
+        ><textarea rows="2" id="customDescription" maxlength="600"></textarea>
+      </label>
+      <b data-i="Parameters · args|Параметры · args"></b>
+      <div id="customParams"></div>
+      <button id="paramAdd" data-i="+ Parameter|+ Параметр"></button>
+      <label
+        >JavaScript<textarea
+          rows="8"
+          id="customCode"
+          maxlength="16000"
+          spellcheck="false"
+          placeholder="return args.n ** 2;"
+        ></textarea>
+      </label>
+      <details>
+        <summary>HowTo · JS API</summary>
+        <pre id="apiHelp"></pre>
+      </details>
+      <label
+        ><span data-i="Test arguments (JSON)|Тестовые аргументы (JSON)"></span
+        ><textarea rows="3" id="customExample" maxlength="4000" spellcheck="false"></textarea>
+      </label>
+      <label
+        ><span data-i="Timeout (ms)|Тайм-аут (мс)"></span
+        ><input id="customTimeout" type="number" min="100" max="30000"
+      /></label>
+      <label
+        ><input id="customNetwork" type="checkbox" /><span
+          data-i="Allow HTTPS GET under sandbox settings|Разрешить HTTPS GET по правилам песочницы"
+        ></span
+      ></label>
+      <label
+        ><input id="customPage" type="checkbox" /><span
+          data-i="Allow api.page on active tab (disables network)|Разрешить api.page на активной вкладке (отключает сеть)"
+        ></span
+      ></label>
+      <div class="buttons">
+        <button id="customCheck" data-i="Check syntax|Проверить синтаксис"></button>
+        <button id="customTest" data-i="Run test|Тестировать"></button>
+      </div>
+      <pre id="customResult" role="status"></pre>
+      <label
+        ><input id="customEnabled" type="checkbox" /><span
+          data-i="Enable for the model|Включить для модели"
+        ></span
+      ></label>
+      <div class="buttons">
+        <button data-close data-i="Cancel|Отмена"></button>
+        <button class="primary" id="customSave" data-i="Save tool|Сохранить инструмент"></button>
+      </div>
+    </dialog>
+    <dialog id="permission">
+      <strong id="action"></strong>
+      <p id="recipient"></p>
+      <img id="shotPreview" hidden alt="Screenshot" style="max-width: 100%" />
+      <pre id="preview"></pre>
+      <small id="warning"></small>
+      <small id="grantScope" hidden></small>
+      <div class="buttons">
+        <button id="allowSite" hidden data-i="Remember for site and model|Запомнить для сайта и модели"></button>
+        <button id="allowSession" hidden data-i="Allow all similar in this chat|Разрешить все такие в чате"></button
+        ><button id="deny" data-i="Cancel|Отмена"></button
+        ><button id="allow" class="primary" data-i="Allow once|Разрешить один раз"></button>
+      </div>
+    </dialog>
+  </body>
+</html>

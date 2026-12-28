@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: MPL-2.0
+import { $ } from "./ui.js";
+import { tr } from "../lib/ai/web-client.js";
+import {
+  browserModels,
+  browserProfile,
+  browserKVCache,
+  kvCacheMiB,
+  estimatedVramMiB,
+  miniId,
+} from "../lib/wllama/minicpm-model.js";
+import {
+  inspectCache,
+  deleteCache,
+  currentFile,
+  currentProjector,
+  selectFile,
+  validFile,
+  hfHosts,
+  localOrigin,
+  unload,
+  isLoaded,
+  gpuError,
+} from "../lib/wllama/client.js";
+import { probeGPU } from "../lib/wllama/models.js";
+
+export function webgpu(cfg, fields) {
+  const picker = $("gpuModel"),
+    source = $("gpuSource"),
+    file = $("gpuFile"),
+    vision = $("gpuVision"),
+    proj = $("projectorFile"),
+    context = $("gpuContext"),
+    kv = $("gpuKV"),
+    thinking = $("gpuThink"),
+    output = $("gpuOutput");
+  const format = (bytes) =>
+    (bytes / 1e9).toLocaleString(document.documentElement.lang, { maximumFractionDigits: 2 }) +
+    tr(" GB", " ГБ");
+  const pretty = (value) => (value === "f16" ? "FP16" : value.toUpperCase());
+  let model,
+    profiles,
+    lookup = 0;
+  const fromFile = () => source.value === "file";
+  const chosen = () => file.files[0] || currentFile(model);
+  function profile() {
+    return browserProfile(model, {
+      miniContextK: +context.value,
+      miniOutputOverride: +output.value,
+      miniKVCache: kv.value,
+      miniThinking: thinking.checked,
+      miniSource: source.value,
+      miniVision: vision.checked,
+    });
+  }
+  async function refreshCache() {
+    const version = ++lookup;
+    $("gpuDelete").hidden = true;
+    $("gpuCache").textContent = "";
+    if (fromFile()) return;
+    try {
+      const state = await inspectCache(model, profile().miniVision);
+      if (version !== lookup) return;
+      $("gpuCache").textContent = state.complete
+        ? tr("Cached", "В кеше")
+        : state.size
+          ? tr("Partial download", "Загружена часть файла") + " · " + format(state.size)
+          : tr(
+              "Not cached. Loading downloads the files to browser storage.",
+              "Модели нет в кеше. При загрузке файлы скачаются в хранилище браузера.",
+            );
+      $("gpuDelete").hidden = !state.size;
+    } catch (e) {
+      if (version === lookup) $("gpuCache").textContent = e.message;
+    }
+  }
+  function refresh() {
+    const entry = browserModels[model],
+      p = profile();
+    $("gpuRating").textContent =
+      "★ " + entry.rating.toFixed(1) + " / 5 · " + tr("Terminal rating", "Оценка в терминале");
+    $("gpuDownload").href = entry.url + "?download=true";
+    $("gpuDownload").textContent =
+      tr("Download from Hugging Face", "Скачать с Hugging Face") + " · " + format(entry.size);
+    $("gpuDownload").title = entry.url.split("/").pop();
+    $("gpuFileLabel").hidden = !fromFile();
+    $("gpuSelected").textContent = chosen()?.name || entry.url.split("/").pop();
+    file.accept = entry.extension || ".gguf";
+    kv.options[0].textContent = "Auto (" + pretty(browserKVCache(model)) + ")";
+    $("gpuImages").hidden = !entry.projector;
+    $("projectorBox").hidden = !p.miniVision;
+    proj.hidden = !fromFile();
+    if (entry.projector) {
+      $("projectorLink").href = entry.projector.url + "?download=true";
+      $("projectorLink").textContent =
+        entry.projector.url.split("/").pop() + " · " + format(entry.projector.size);
+    }
+    const gib =
+      estimatedVramMiB(model, +context.value, kv.value, p.miniVision ? entry.projector : null) / 1024;
+    $("gpuSize").textContent =
+      "VRAM ≈ " +
+      gib.toFixed(2) +
+      " GiB · KV ≈ " +
+      Math.round(kvCacheMiB(model, +context.value, kv.value)) +
+      " MiB";
+    output.placeholder = "Auto · " + p.miniMaxTokens;
+    output.max = Math.min(32768, 1024 * Number(context.value) - 1);
+    $("gpuUnload").hidden = cfg.provider !== "browser" || !isLoaded(cfg);
+  }
+  function show(id) {
+    const p = browserProfile(id, profiles[id]);
+    model = p.miniModel;
+    picker.value = model;
+    file.value = "";
+    proj.value = "";
+    vision.checked = p.miniVision;
+    source.value = p.miniSource;
+    kv.value = p.miniKVCache;
+    context.value = p.miniContextK;
+    thinking.checked = p.miniThinking;
+    output.value = p.miniOutputOverride || "";
+    refresh();
+    refreshCache();
+  }
+  picker.onchange = () => {
+    profiles[model] = profile();
+    show(picker.value);
+  };
+  for (const control of [kv, context, thinking, file, output]) control.onchange = refresh;
+  vision.onchange = source.onchange = () => {
+    refresh();
+    refreshCache();
+  };
+  $("gpuDelete").onclick = async () => {
+    if (!confirm(tr("Delete cached model?", "Удалить модель из кеша?"))) return;
+    try {
+      await deleteCache(model);
+      refresh();
+      refreshCache();
+    } catch (e) {
+      $("error").textContent = e.message;
+    }
+  };
+  $("gpuUnload").onclick = () => {
+    unload();
+    refresh();
+  };
+  $("gpuCheck").onclick = async () => {
+    const gpu = await probeGPU();
+    $("gpuHardware").textContent = gpuError(gpu) || "WebGPU ✓ · FP16 ✓";
+  };
+  function toggle() {
+    const on = fields.provider.value === "browser";
+    $("saveConfig").textContent = on ? tr("Save and load", "Сохранить и загрузить") : tr("Save", "Сохранить");
+    $("saveOnly").hidden = !on;
+    $("saveOnly").disabled = !on;
+    $("server").hidden = on;
+    $("gpu").hidden = !on;
+    for (const node of $("server").querySelectorAll("input,button")) node.disabled = on;
+    for (const node of $("gpu").querySelectorAll("input,select,button")) node.disabled = !on;
+    for (const name of ["context", "max_tokens", "reasoning", "stream"]) {
+      fields[name].closest("label").hidden = on;
+      fields[name].disabled = on;
+    }
+    if (on) {
+      if (!model) show(cfg.browserModel || miniId);
+      else refresh();
+    }
+  }
+  return {
+    open() {
+      profiles = { ...cfg.profiles };
+      model = null;
+      picker.replaceChildren(
+        ...Object.entries(browserModels).map(([id, m]) => new Option(m.label + " - " + format(m.size), id)),
+      );
+      $("gpuHardware").textContent = "";
+      toggle();
+    },
+    toggle,
+    async read() {
+      const p = profile(),
+        input = fromFile() ? chosen() : null,
+        projector = fromFile() && p.miniVision ? proj.files[0] || currentProjector(model) : null;
+      if (
+        fromFile() &&
+        p.miniVision &&
+        (!projector ||
+          projector.size !== browserModels[model].projector.size ||
+          (await projector.slice(0, 4).text()) !== "GGUF")
+      )
+        throw Error(tr("Select the matching mmproj file", "Выберите подходящий файл mmproj"));
+      if (fromFile()) {
+        if (!(await validFile(input, model)))
+          throw Error(
+            tr("Select the matching model file", "Выберите подходящий файл модели") +
+              " · " +
+              browserModels[model].url.split("/").pop(),
+          );
+      } else if (
+        !(await inspectCache(model, profile().miniVision)).complete &&
+        !(await chrome.permissions.request(hfHosts))
+      ) {
+        throw Error(tr("Hugging Face access denied", "Доступ к Hugging Face запрещён"));
+      }
+      profiles[model] = p;
+      const data = {
+        provider: "browser",
+        lang: fields.lang.value,
+        model,
+        profile: p,
+        browserModel: model,
+        profiles,
+        base: localOrigin,
+        context: 1024 * p.miniContextK,
+        max_tokens: p.miniMaxTokens,
+        reasoning: "",
+        stream: false,
+        steps: Number(fields.steps.value),
+        enabled: new FormData($("config")).getAll("enabled"),
+      };
+      selectFile(model, input, projector);
+      if (!isLoaded(data)) unload();
+      return data;
+    },
+  };
+}
