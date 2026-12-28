@@ -35,6 +35,8 @@
         <progress id="contextBar" aria-labelledby="contextLabel" max="100" value="0"></progress>
       </div>
       <div id="commandMenu" role="listbox" hidden></div>
+      <div id="mentionMenu" role="listbox" hidden></div>
+      <div class="context-chips"><button id="skillChip" hidden></button><div id="tabChips"></div></div>
       <div id="pastedText"></div>
       <div id="attachments" class="pictures"></div>
       <input type="file" id="pictures" accept="image/png,image/jpeg,image/webp" multiple hidden />
@@ -42,9 +44,9 @@
         <textarea
           rows="2"
           id="input"
-          aria-controls="commandMenu"
+          aria-controls="commandMenu mentionMenu"
           aria-autocomplete="list"
-          data-label="Ask Dude Mumblekin · / for commands|Спросите напарника · / для команд"
+          data-label="Ask Dude Mumblekin · / commands · @ tabs|Спросите напарника · / команды · @ вкладки"
         ></textarea>
         <button id="attach" data-icon="plus" data-label="Attach images|Добавить изображения"></button>
         <button
@@ -52,6 +54,9 @@
           data-icon="camera"
           data-label="Capture visible tab|Снимок видимой части вкладки"
         ></button>
+        <button id="mentionButton" data-i="@|@" title="@" aria-label="@"></button>
+        <button id="memoryButton" data-icon="bookmark" data-label="Memory|Память"></button>
+        <button id="skillButton" data-icon="layers-2" data-label="Skills|Навыки"></button>
         <button id="send" data-icon="send" data-label="Send|Отправить"></button>
       </div>
       <div class="hint input-hint">
@@ -63,6 +68,12 @@
         <span id="sendHint"></span>
       </div>
     </footer>
+    <dialog id="library" aria-labelledby="libraryTitle">
+      <header><strong id="libraryTitle"></strong><button id="closeLibrary" data-icon="x" data-label="Close|Закрыть"></button></header>
+      <small id="libraryHint"></small>
+      <div id="libraryBody"></div>
+      <div class="error" role="alert" id="libraryError"></div>
+    </dialog>
     <dialog id="cropDialog">
       <small
         data-i="Drag to select a region or keep the entire screenshot.|Выделите область мышью или оставьте весь снимок."

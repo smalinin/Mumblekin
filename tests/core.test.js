@@ -843,3 +843,34 @@ test("A router call cannot execute an action from the same unadvertised batch", 
   assert.equal(approvals, 0);
   assert.equal(session.routing, undefined);
 });
+
+import { contextualPrompt, personalContext, validateItem } from "../lib/ai/personal.js";
+import { mentionAt } from "../components/mentions.js";
+
+test("memory is endpoint-specific, temporary chats ignore it and skills require selection", () => {
+  const cfg = { base: "http://localhost:8080/v1/" };
+  const note = {
+    kind: "memory",
+    scope: "http://localhost:8080/v1",
+    id: "one",
+    title: "Language",
+    text: "Spanish",
+    enabled: true,
+  };
+  const skill = { kind: "skill", id: "two", title: "Report", text: "Format a report", enabled: true };
+  const items = [note, skill, { ...note, id: "three", title: "Other", enabled: false, text: "Disabled" }];
+  assert.deepEqual(personalContext(items, cfg, {}, "two"), { memory: [note], skill });
+  for (const other of [{ provider: "browser" }, { base: "http://localhost:8080/v2" }])
+    assert.equal(contextualPrompt("hi", personalContext(items, other, {})), "hi");
+  assert.equal(contextualPrompt("hi", personalContext(items, cfg, { temporary: true })), "hi");
+  assert.throws(() => validateItem({ ...note, id: "duplicate" }, items));
+  assert.throws(() => validateItem({ ...note, text: "z".repeat(1501) }, items));
+  assert.throws(() => validateItem({ ...skill, text: " " }, items));
+  assert.doesNotThrow(() => validateItem({ ...note, text: "English" }, items));
+});
+
+test("mentions at the caret exclude email addresses and direct commands", () => {
+  assert.deepEqual(mentionAt("Compare @MoEx now", 13), { start: 8, end: 13, filter: "moex" });
+  for (const text of ["x@example", "/js @tab", "https://u@host", "word @tab "])
+    assert.equal(mentionAt(text, text.length), null);
+});

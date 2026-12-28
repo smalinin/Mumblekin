@@ -33,6 +33,9 @@ function choices(cfg) {
     ["fetch", tr("Read an HTTPS page", "Прочитать HTTPS-страницу")],
     ["tables", tr("Extract HTML tables", "Извлечь таблицы")],
     ["js", tr("Run JavaScript", "Запустить JavaScript")],
+    ["memory", tr("Manage persistent memory", "Управление памятью")],
+    ["remember", tr("Save a note", "Сохранить запись")],
+    ["skill", tr("Choose a skill", "Выбрать навык")],
   ].filter(([name]) => !direct[name] || available.includes(direct[name]));
 }
 
@@ -82,7 +85,7 @@ export function attachCommands(cfg, input, resize, send) {
     close();
     input.focus();
     const cmd = item.dataset.value;
-    const more = ["/js", "/search", "/fetch", "/tables", "/reasoning"].includes(cmd);
+    const more = ["/remember", "/js", "/search", "/fetch", "/tables", "/reasoning"].includes(cmd);
     input.value = cmd + (more ? " " : "");
     resize();
     if (cmd === "/reasoning") suggest();

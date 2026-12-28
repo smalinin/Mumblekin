@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
+import { library } from "./components/library.js";
+import { mentions } from "./components/mentions.js";
 import { tabTarget, tabProviders } from "./lib/tools/search-tab.js";
 import { createRouter, routingModes } from "./lib/ai/tool-router.js";
 import { roles } from "./lib/ai/roles.js";
@@ -115,6 +117,19 @@ function message(entry, preview = entry.content) {
     el("b", entry.role === "user" ? tr("You", "Вы") : "Dude Mumblekin"),
     copy(() => entry.content),
   );
+  if (!session.temporary) {
+    const remember = button("bookmark", tr("Save to memory", "Сохранить в память"), () => {
+      const selection = window.getSelection();
+      const excerpt =
+        selection?.anchorNode && block.contains(selection.anchorNode) && block.contains(selection.focusNode)
+          ? selection.toString().trim()
+          : "";
+      notebook.open("memory", excerpt || entry.content);
+    });
+    remember.className = "save-memory";
+    remember.disabled = !!controller;
+    bar.insertBefore(remember, bar.lastChild);
+  }
   const body = el("div");
   block.append(bar);
   if (entry.images?.length) {
@@ -122,6 +137,7 @@ function message(entry, preview = entry.content) {
     row.append(...entry.images.map(picture));
     block.append(row);
   }
+  if (entry.sources?.length) block.append(el("small", entry.sources.join(" · ")));
   block.append(body);
   if (entry.role === "user") messageActions(block, body, entry, cfg, send, !!controller);
   chat.append(block);
@@ -141,7 +157,8 @@ function message(entry, preview = entry.content) {
 let live;
 function meter() {
   const draft = blocks.value().trimStart();
-  const stats = live || usage(session, cfg, !blocks.count && draft.startsWith("/") ? "" : draft);
+  const stats =
+    live || usage(session, cfg, !blocks.count && draft.startsWith("/") ? "" : draft, notebook.context());
   if (!live && photos.items.length) {
     stats.used += photos.items.length * 1024;
     stats.estimated = true;
@@ -242,6 +259,8 @@ function showStats(stats = {}) {
 }
 function render() {
   translate(cfg.lang);
+  notebook.render();
+  references.render();
   roleSelect.replaceChildren(...Object.entries(roles).map(([id, role]) => new Option(tr(...role.label), id)));
   roleSelect.value = cfg.role;
   roleSelect.setAttribute("aria-label", tr("Assistant role", "Роль напарника"));
@@ -319,6 +338,15 @@ const blocks = pastedText(input, () => {
 });
 const photos = attachments(cfg, status, meter);
 const commands = attachCommands(cfg, input, resize, send);
+const notebook = await library(
+  cfg,
+  () => session,
+  () => {
+    session.tokenUsage = null;
+    meter();
+  },
+);
+const references = mentions(input, cfg, resize, report);
 let activityTimer;
 function busy(value) {
   roleSelect.disabled = value;
@@ -342,11 +370,25 @@ function busy(value) {
   }
   document.body.classList.toggle("webgpu-busy", value && cfg.provider === "browser");
   commands.close();
-  for (const id of ["new", "settings", "history", "export", "attach", "capture"]) $(id).disabled = value;
+  references.close();
+  for (const id of [
+    "memoryButton",
+    "skillButton",
+    "mentionButton",
+    "skillChip",
+    "new",
+    "settings",
+    "history",
+    "export",
+    "attach",
+    "capture",
+  ])
+    $(id).disabled = value;
+  if (!value) references.render();
   icon($("send"), value ? "stop" : "send", value ? tr("Stop", "Остановить") : tr("Send", "Отправить"));
   $("send").classList.toggle("running", value);
   for (const edit of document.querySelectorAll(
-    ".draft-actions button,#attachments button,.message-actions button,.message-editor button,.message-editor textarea",
+    ".save-memory,#tabChips button,.draft-actions button,#attachments button,.message-actions button,.message-editor button,.message-editor textarea",
   ))
     edit.disabled = value;
 }
@@ -394,11 +436,25 @@ async function send(replay) {
   const images = replay ? replay.entry.images || [] : photos.items.slice();
   const prompt = replay
     ? replay.prompt
-    : blocks.value().trim() || (images.length ? tr("Describe the images.", "Опиши изображения.") : "");
+    : blocks.value().trim() ||
+      (images.length
+        ? tr("Describe the images.", "Опиши изображения.")
+        : references.count
+          ? tr("Summarize the referenced tabs.", "Перескажи выбранные вкладки.")
+          : notebook.context().skill
+            ? tr("Run the selected skill.", "Выполни выбранный навык.")
+            : "");
   if (!prompt) return;
   const slash = replay
     ? !!replay.entry.direct
     : !blocks.startsWithPaste && input.value.trimStart().startsWith("/") && prompt.startsWith("/");
+  if (!replay && slash && references.count)
+    return status(
+      tr(
+        "Remove referenced tabs before using a command",
+        "Уберите упоминания вкладок перед запуском команды",
+      ),
+    );
   if (images.length) {
     try {
       checkImages(cfg);
@@ -414,6 +470,25 @@ async function send(replay) {
     direct = !!cmd?.tool;
   if (replay && slash && !direct) {
     status(tr("Enter a direct tool command", "Введите прямую команду инструмента"));
+    return;
+  }
+  if (["memory", "remember", "skill"].includes(cmd?.name)) {
+    if (cmd.name === "memory" && cmd.arg)
+      return status(tr("This command takes no arguments", "Команда без параметров"));
+    if (cmd.name === "remember" && session.temporary)
+      return status(tr("Memory is off in temporary chats", "Память отключена во временных чатах"));
+    if (cmd.name === "skill" && cmd.arg && !notebook.chooseByName(cmd.arg))
+      return status(
+        tr("Unknown or disabled skill. Use /skill", "Навык не найден или отключён. Введите /skill"),
+      );
+    if (cmd.arg.length > 1500)
+      return status(tr("Memory limit: 1,500 characters", "Лимит записи — 1 500 символов"));
+    commands.close();
+    input.value = "";
+    blocks.clear();
+    resize();
+    if (cmd.name === "skill" && cmd.arg) return;
+    notebook.open(cmd.name === "skill" ? "skill" : "memory", cmd.name === "remember" ? cmd.arg : undefined);
     return;
   }
   if (cmd?.name === "tools") {
@@ -495,6 +570,17 @@ async function send(replay) {
     !confirm(
       tr("Send this chat history to the new endpoint? ", "Отправить историю этого чата на новый сервер? ") +
         cfg.base,
+    )
+  )
+    return;
+  if (
+    replay &&
+    replay.entry.sources?.length &&
+    !confirm(
+      tr(
+        "Retry with the current memory but without attached tabs and skills?",
+        "Повторить с текущей памятью без приложенных вкладок и навыков?",
+      ),
     )
   )
     return;
@@ -594,6 +680,10 @@ async function send(replay) {
     tab = await bindTab();
     if (!(await permission)) throw Error(tr("Model access declined", "Нет доступа к модели"));
     signal.throwIfAborted();
+    const personal = notebook.context();
+    if (replay || manual) personal.skill = undefined;
+    if (!replay && !manual) personal.pages = await references.read(signal);
+    signal.throwIfAborted();
     if (cfg.provider === "browser") await loadModel(signal);
     if (!replay && blocks.value().trim() === prompt) {
       input.value = "";
@@ -607,13 +697,27 @@ async function send(replay) {
       session.tokenUsage = null;
       session.model = cfg.model;
       session.base = cfg.base;
-      append({ role: "user", content: prompt, ...(images.length ? { images } : {}) });
-      if (!replay) photos.clear();
+      const sources = [
+        ...(personal.skill ? ["✦ " + personal.skill.title] : []),
+        ...(personal.pages || []).map((page) => "@" + page.title),
+      ];
+      append({
+        role: "user",
+        content: prompt,
+        ...(sources.length ? { sources } : {}),
+        ...(images.length ? { images } : {}),
+      });
+      if (!replay) {
+        photos.clear();
+        references.clear();
+        notebook.clear();
+      }
     }
     session.pending = true;
     await save(session);
     showStats();
     const compressed = await runAgent({
+      personal,
       web,
       onStats: showStats,
       onRoute: toolCount,
@@ -716,6 +820,8 @@ function select(next) {
     return;
   clearGrants();
   session = next;
+  references.clear();
+  notebook.clear();
   blocks.clear();
   photos.clear();
   input.value = "";

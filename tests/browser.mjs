@@ -992,7 +992,7 @@ try {
   await panel.focus("#input");
   await panel.keyboard.type("/");
   assert.ok(await panel.isVisible("#commandMenu"));
-  assert.equal(await panel.locator("#commandMenu [role=option]").count(), 8);
+  assert.equal(await panel.locator("#commandMenu [role=option]").count(), 11);
   await panel.press("#input", "ArrowDown");
   await panel.press("#input", "Tab");
   assert.equal(await panel.inputValue("#input"), "/reasoning ");

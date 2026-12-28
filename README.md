@@ -41,6 +41,28 @@ OpenAI, OpenRouter and DeepSeek have preset endpoints. Supply a valid key and a 
 
 At the top of Settings, choose the system, light or dark theme and a font size from 10 to 20 px. **Default** restores 13 px. The UI, chat and code use the bundled Inter font with Latin and Cyrillic support. See `fonts/` for the files and license. Appearance changes apply and persist immediately.
 
+### Persistent memory
+
+Click the bookmark beside the composer or enter `/memory`. Add, edit, disable or delete a note. To start with text, enter `/remember I prefer short answers with links` or click the bookmark beside a chat message. Select part of a message first to save just that excerpt. Check the draft and click **Save**. The assistant never writes notes automatically.
+
+Enabled notes go to the model on each regular request, including in new chats after a restart. Models sharing a full API base URL share memory. Browser WebGPU models have a separate shared memory. Temporary chats omit saved notes. Deleting a note prevents future inclusion but cannot remove references already in responses, summaries or provider logs.
+
+Each note holds up to 1,500 characters. Enabled notes may contain up to 8,000 characters per endpoint in total. Notes and skills are stored unencrypted in `chrome.storage.local`, separately from chat history and settings exports. Keep secrets out of both.
+
+### Mentioning tabs with @
+
+Type `@` at the start of a word or click **@**. On first use, grant the optional `tabs` permission to list tab titles and addresses. Type part of a title or address, then select with the mouse or ↑/↓ and Enter or Tab. Esc dismisses the menu. Add up to four web tabs from the current window. Click a chip to remove it. Enable `read_current_tab` to use mentions.
+
+Try selecting two articles, then ask “Compare the sources and highlight discrepancies.” The extension reads the selected tabs without switching to them. It may request site access first. Review each excerpt before sharing it with the model. Denying a preview cancels the request. If a tab closes or changes address, select it again.
+
+Each excerpt contains up to 12,000 characters of visible main-document text. The model receives the title, URL without query or fragment, and approved excerpt for this request. History records the tab titles. The answer may quote source text. Retrying an earlier message asks for confirmation before proceeding without the original tab attachments or skill.
+
+### Skills
+
+Click the layers button or enter `/skill`. Create a named set of instructions or start with the source comparison example. Each skill can contain up to 12,000 characters. Save, edit, disable or delete it in this list. A skill can describe a sequence of steps for the assistant. It grants no permissions and runs no code by itself.
+
+Click an enabled skill or enter `/skill Compare sources` to attach it to the next message. Check the chip above the composer. Click it to remove the skill, or send your request with optional tab references. The skill is cleared after sending or starting another chat. The router considers its instructions when selecting tools. The role and confirmation rules still apply.
+
 ### Assistant roles
 
 Choose a role above the composer. It takes effect on the next request and persists across new chats and restarts. Switching roles preserves messages and resets temporary chat permissions. You cannot switch roles during a request.
@@ -162,6 +184,9 @@ Type `/` at the beginning of a message. The menu filters as you type. Select wit
 
 | Command | Action |
 | --- | --- |
+| `/memory` | View and manage saved notes for the current endpoint. |
+| `/remember text` | Review a new memory note before saving. |
+| `/skill` or `/skill name` | Manage skills or select one for the next request. |
 | `/compress` | Ask the model to summarize older messages. |
 | `/reasoning` | Choose and save a reasoning level. Browser WebGPU accepts `on` and `off`. Servers use the configured levels and `default`. |
 | `/tools reset` | Clear the chat’s loaded tools without calling the model. |
@@ -367,6 +392,7 @@ Messages, summaries, JavaScript code and output, tool arguments and Markdown exp
 ## Development
 
 - `node tests/core.test.js` runs unit tests on Node.js 22 or later.
+- `node tests/personal.mjs` tests memory, tab references and skills with Chromium and a local mock model.
 - `node tests/browser.mjs` runs integration tests from the repository root. Make Playwright and Chromium available to Node. The test uses an isolated profile, a temporary extension copy with test host permissions, a local mock LLM and simulated site responses. It opens the panel as a tab. For manual testing, open the real sidebar with the Chrome toolbar button, review permissions and switch tabs while a preview is open.
 
 The engine and WASM files ship in `vendor/wllama/`. To repackage after updating the terminal’s runtime build, run `node scripts/package-wllama.mjs` from the repository root. The script creates local worker files from a trusted wllama build. The Manifest V3 extension page policy permits WASM compilation and keeps dynamic JavaScript execution disabled. The browser test initializes WASM with the GPU disabled and exercises the tool loop with simulated model responses.
