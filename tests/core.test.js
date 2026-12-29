@@ -1522,3 +1522,76 @@ test("Qwen4 M always loads PLE, only adds BF16 for Vision and supports up to 256
   assert.equal(browserProfile(id, {miniContextK:512}).miniContextK, 64);
   assert.deepEqual(["f16","q8_0","q4_0"].map(k => kvCacheMiB(id, 256, k)), [6400,3400,1800]);
 });
+
+test("WebGPU preserves reasoning only within the selected scope and model", async () => {
+  const { browserProfile, miniRequest, rememberReasoning, withReasoning, miniId } = await import("../lib/wllama/minicpm-model.js");
+  const model = "Qwen4-35B-A3B-Tarkh-v2-M";
+  assert.equal(browserProfile(model).miniPreserve, "tools");
+  assert.equal(browserProfile(miniId).miniPreserve, "off");
+  assert.equal(browserProfile(model, { miniPreserve: "invalid" }).miniPreserve, "tools");
+  assert.equal(browserProfile(model, { miniPreserve: "off" }).miniPreserve, "off");
+  const reply = { role: "assistant", content: "previous answer" };
+  rememberReasoning(reply, model, "earlier");
+  assert.equal(withReasoning([reply], miniId, 100)[0].reasoning_content, undefined);
+  assert.equal(withReasoning([reply], model, 2)[0].reasoning_content, undefined);
+  assert.equal(withReasoning([structuredClone(reply)], model, 100)[0].reasoning_content, undefined);
+  const messages = [
+    ...withReasoning([reply], model, 100),
+    { role: "user", content: "quote", reasoning_content: "untrusted" },
+    { role: "assistant", content: "", reasoning_content: "current", tool_calls: [{ id: "1" }] },
+    { role: "tool", content: "data", tool_call_id: "1", reasoning_content: "untrusted" },
+  ];
+  const run = (mode, thinking = true) => miniRequest({ messages }, model, false, thinking, undefined, mode);
+  const fields = request => request.messages.map(m => m.reasoning_content ?? "");
+  assert.deepEqual(fields(run()), ["", "", "current", ""]);
+  assert.equal(run().chat_template_kwargs.preserve_thinking, true);
+  const screenshot = { role: "user", content: [{ type: "image_url", image_url: { url: "data:image/png;base64,YQ==" } }] };
+  const vision = miniRequest({ messages: [...messages, screenshot] }, model, true, true);
+  assert.equal(vision.messages[2].reasoning_content, "current");
+  const next = miniRequest({ messages: [...messages, {role: "user", content: "next"}] }, model, false, true);
+  assert.equal(next.messages[2].reasoning_content, undefined);
+  assert.deepEqual(fields(run("full")), ["earlier", "", "current", ""]);
+  assert.deepEqual(fields(run("off")), ["", "", "", ""]);
+  assert.deepEqual(fields(run("full", false)), ["", "", "", ""]);
+  assert.deepEqual(fields(miniRequest({ messages }, miniId, false, true)), ["", "", "", ""]);
+  assert.equal(reply.reasoning_content, undefined);
+});
+
+test("WebGPU Full reuses the active reply on the next turn only for the same model", async t => {
+  const { prepare, selectFile, unload } = await import("../lib/wllama/client.js");
+  const { browserProfile } = await import("../lib/wllama/minicpm-model.js");
+  const model = "Qwen4-35B-A3B-Tarkh-v2-M";
+  const profile = browserProfile(model, { miniPreserve: "full", miniSource: "file", miniVision: false });
+  const cfg = { ...defaults, provider: "browser", model, profile, context: 65536, max_tokens: 8192, enabled: [] };
+  const jobs = [];
+  class MockWorker {
+    terminate() {}
+    postMessage(job) {
+      const result = job.type === "load" ? { backend: "WebGPU" } : {
+        choices: [{ message: { role: "assistant", content: "ok", reasoning_content: "test note" } }],
+      };
+      if (job.type === "chat") jobs.push(structuredClone(job));
+      queueMicrotask(() => this.onmessage({ data: { id: job.id, result } }));
+    }
+  }
+  for (const [obj, name, value] of [[globalThis, "Worker", MockWorker], [globalThis, "isSecureContext", true],
+      [navigator, "gpu", { requestAdapter: async () => ({ features: new Set(["shader-f16"]) }) }]]) {
+    const original = Object.getOwnPropertyDescriptor(obj, name);
+    Object.defineProperty(obj, name, { value, configurable: true });
+    t.after(() => original ? Object.defineProperty(obj, name, original) : delete obj[name]);
+  }
+  selectFile(model, {}, null, {});
+  t.after(() => { unload(); selectFile(model, null); });
+  await prepare(cfg, AbortSignal.timeout(2000), () => {});
+  const session = { entries: [] };
+  for (const mode of ["full", "full", "tools"]) {
+    cfg.profile.miniPreserve = mode;
+    session.entries.push({role: "user", content: "question " + session.entries.length});
+    await runAgent({ cfg, session, signal: AbortSignal.timeout(2000), status() {},
+      delta: content => session.entries.push({ role: "assistant", content }) });
+  }
+  assert.equal(jobs[1].preserve, "full");
+  assert.equal(jobs[1].body.messages.at(-2).reasoning_content, "test note");
+  assert.ok(jobs[2].body.messages.every(m => !m.reasoning_content));
+  assert.ok(!JSON.stringify(session).includes("test note"));
+});

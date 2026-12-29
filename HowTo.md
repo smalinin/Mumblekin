@@ -141,6 +141,12 @@ New and replaced JS tools arrive disabled with network and page access off. The 
 
 For local loading, select `Qwen4-35B-A3B-Tarkh-v2-M.tarkh` and the required `qwen4_ple.tarkh` in separate fields. Together they use 13.98 GB of disk space. The PLE table uses about 5.1 GiB of system RAM. For images also select [mmproj-BF16.gguf](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/blob/main/mmproj-BF16.gguf) (0.90 GB). The Hugging Face source downloads the required files automatically. DFlash is disabled.
 
+**Reuse reasoning** is saved per WebGPU model. It requires Thinking and a compatible model template.
+
+- **Off** keeps the default behavior for other models. The model receives the conversation and tool calls without previous reasoning.
+- **Tool calls** (default for Qwen4) includes reasoning from the current request when returning tool results to the model. A new question starts a new cycle.
+- **Full** also reuses reasoning from completed replies by the same model in the open chat. Enable it before the conversation. Older blocks are skipped when context is limited. Reloading the app clears this memory. Showing Thinking in the chat is a separate setting.
+
 | Model | Automatic KV format |
 | --- | --- |
 | MiniCPM5 Q4_K_M and IQ3_XS | Q8_0 |

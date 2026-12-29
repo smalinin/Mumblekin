@@ -54,6 +54,7 @@ export function webgpu(cfg, fields) {
       miniKVCache: kv.value,
       miniStreamSeconds: $("gpuStream").value,
       miniThinking: thinking.checked,
+      miniPreserve: $("gpuPreserve").value,
       miniEffort: effort.value,
       miniSource: source.value,
       miniVision: vision.checked,
@@ -138,6 +139,7 @@ export function webgpu(cfg, fields) {
     effort.value = p.miniEffort || "";
     $("gpuStream").value = p.miniStreamSeconds;
     thinking.checked = p.miniThinking;
+    $("gpuPreserve").value = p.miniPreserve;
     output.value = p.miniOutputOverride || "";
     refresh();
     refreshCache();
