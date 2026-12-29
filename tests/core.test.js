@@ -171,7 +171,7 @@ test("Neutrino reasoning levels reach the chat template and migrate old settings
   }
 });
 test("wllama terminal profiles and text tools", () => {
-  assert.equal(Object.keys(browserModels).length, 9);
+  assert.equal(Object.keys(browserModels).length, 10);
   assert.equal(browserProfile(miniId).miniContextK, 64);
   assert.equal(browserProfile(miniId).miniMaxTokens, 16384);
   assert.equal(defaults.max_tokens, 65536);
@@ -492,7 +492,7 @@ test("WebGPU only takes inline images with a vision projector enabled", () => {
     { type: "image_url", image_url: { url: "data:image/png;base64,YQ==" } },
   ];
   const ids = Object.keys(browserModels).filter((id) => browserModels[id].projector);
-  assert.equal(ids.length, 4);
+  assert.equal(ids.length, 5);
   for (const model of ids) {
     const cfg = { model, provider: "browser", profile: { miniVision: false } };
     assert.throws(() => checkImages(cfg));
@@ -1613,4 +1613,25 @@ test("WebGPU Full reuses the active reply on the next turn only for the same mod
   assert.equal(jobs[1].body.messages.at(-2).reasoning_content, "test note");
   assert.ok(jobs[2].body.messages.every(m => !m.reasoning_content));
   assert.ok(!JSON.stringify(session).includes("test note"));
+});
+
+test("Inkling IQ2_S uses context-dependent batches, quantized KV and an optional BF16 projector", async () => {
+  const { browserModels, browserProfile, browserWeights, browserKVCache, kvCacheMiB, miniRequest } =
+    await import("../lib/wllama/minicpm-model.js");
+  const id = "Inkling-2-Mini-GSQ-RCO-IQ2_S";
+  const entry = browserModels[id];
+  assert.deepEqual(entry.batchByContextK, { 8: 512, 16: 512, 32: 512, 64: 256, 128: 128 });
+  assert.equal(browserKVCache(id, "auto"), "q8_0");
+  assert.equal(kvCacheMiB(id, 32), 671.5);
+  assert.equal(browserProfile(id).miniContextK, 64);
+  assert.equal(kvCacheMiB(id, 64), 1194.25);
+  assert.equal(kvCacheMiB(id, 128), 2282.25);
+  assert.equal(browserProfile(id, { miniContextK: 16 }).miniContextK, 16);
+  assert.equal(browserProfile(id).miniVision, false);
+  assert.equal(miniRequest({ messages: [] }, id).chat_template_kwargs.reasoning_effort, "high");
+  assert.deepEqual(browserWeights(id, false), [entry]);
+  const [file, projector] = browserWeights(id, true);
+  assert.ok(file.url.endsWith("/" + id + ".gguf"));
+  assert.ok(projector.url.endsWith("/mmproj-Inkling-2-Mini-BF16.gguf"));
+  assert.deepEqual([file.size, projector.size], [8975863424, 641806176]);
 });
