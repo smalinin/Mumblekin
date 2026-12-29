@@ -706,7 +706,7 @@ import { createRouter } from "../lib/ai/tool-router.js";
 const routerConfig = { ...defaults, pageTools: pageTools.map((t) => t.function.name) };
 const routingNames = (router) => router.functions.map((t) => t.function.name);
 const basicTools = ["read_current_tab", "web_search", "web_fetch", "get_help_contents", "search_help", "read_help_section"];
-test("Router separates six modes, excludes irrelevant actions and respects the role", () => {
+test("Router separates routing modes, excludes irrelevant actions and respects the role", () => {
   const route = (routerMode, prompt = "", role = "agent") =>
     createRouter({ ...routerConfig, routerMode, role }, {}, prompt);
   assert.deepEqual(routingNames(route(undefined, "привет")), [...basicTools, "load_tools"]);
@@ -1303,7 +1303,7 @@ test("Local guide tools share bilingual sections, respect settings and provide c
   });
   const cfg = { ...defaults, role: "chat", routerMode: "hybrid" };
   for (const role of Object.keys(roles)) {
-    for (const routerMode of ["minimal", "hybrid", "search", "groups", "auto", "all"]) {
+    for (const routerMode of ["minimal", "hybrid", "hybridCache", "search", "groups", "auto", "all"]) {
       const available = routingNames(createRouter({ ...cfg, role, routerMode }, {}, "hello"));
       for (const name of basicTools.slice(3)) assert.ok(available.includes(name), role + " " + routerMode + " " + name);
     }
@@ -1326,4 +1326,82 @@ test("Local guide tools share bilingual sections, respect settings and provide c
   }
   await assert.rejects(run("read_help_section", { section: "en-999" }), /Unknown HowTo/);
   await assert.rejects(guide("../"), /Invalid HowTo/);
+});
+
+const cacheCfg = { ...routerConfig, routerMode: "hybridCache" };
+test("Hybrid Cache keeps native schemas and system stable across model turns and sessions", async (t) => {
+  const requests = [], log = [];
+  const call = (id, name, args) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
+  const steps = [
+    [call("a", "load_tools", { groups: ["development"] }),
+     call("b", "call_tool", { name: "read_js_howto", arguments: {} })],
+    [call("c", "call_tool", { name: "read_js_howto", arguments: { bad: 1 } })],
+    [call("d", "call_tool", { name: "read_js_howto", arguments: {} })],
+    [call("e", "load_tools", { groups: ["development"] })],
+  ];
+  t.mock.method(globalThis, "fetch", async (_, options) => {
+    requests.push(JSON.parse(options.body));
+    const calls = steps.shift();
+    return Response.json({ choices: [{ message: calls ? { tool_calls: calls } : { content: "ok" } }] });
+  });
+  const session = { entries: [{ role: "user", content: "Открой сайт" }] };
+  const run = () => runAgent({
+    cfg: cacheCfg, session, signal: AbortSignal.timeout(2000), status() {}, delta() {},
+    approve: () => assert.fail(), log: (name, args, result) => log.push({name, args, result}),
+  });
+  await run();
+  assert.equal(requests.length, 5);
+  assert.deepEqual(requests[0].tools.map(t => t.function.name), [...basicTools, "load_tools", "call_tool"]);
+  assert.match(requests[0].messages[1].content, /"name":"open_tab"/);
+  assert.equal(session.entries[0].content, "Открой сайт");
+  const results = requests[4].messages.filter(m => m.role === "tool").map(m => JSON.parse(m.content));
+  assert.ok(results[0].tools.find(f => f.name === "read_js_howto").parameters);
+  assert.match(results[1].error, /not loaded/);
+  assert.match(results[2].error, /Invalid argument/);
+  assert.ok(!results[3].error);
+  assert.deepEqual(results[4].tools, []);
+  assert.equal(log[3].name, "read_js_howto");
+  for (let i = 1; i < requests.length; i++) {
+    const prev = requests[i - 1].messages;
+    assert.deepEqual(requests[i].messages.slice(0, prev.length), prev);
+  }
+  session.entries.push({role:"assistant", content:"ok"}, {role:"user", content:"продолжай"});
+  await run();
+  assert.deepEqual(requests[5].messages.slice(0, 2), requests[0].messages);
+  assert.match(requests[5].messages.at(-1).content, /"name":"read_js_howto"/);
+  assert.doesNotMatch(requests[5].messages.at(-1).content, /"name":"open_tab"/);
+  for (const request of requests) assert.deepEqual(request.tools, requests[0].tools);
+});
+test("Hybrid Cache rebuilds only authorized definitions after compression and reset", () => {
+  const session = {};
+  const router = createRouter(cacheCfg, session, "открой сайт");
+  const first = router.appendSchemas([], 0, "a");
+  router.remember();
+  const restored = createRouter(cacheCfg, structuredClone(session));
+  assert.equal(restored.appendSchemas([], 2, "a"), first);
+  assert.equal(createRouter({ ...cacheCfg, routerRemember: false }, session).loaded.length, 0);
+  assert.equal(createRouter({ ...cacheCfg, pageTools: [] }, session).loaded.length, 0);
+  assert.equal(createRouter({ ...cacheCfg, role: "chat" }, session).loaded.length, 0);
+  assert.equal(instructions(cacheCfg, router), instructions(cacheCfg, createRouter(cacheCfg, {})));
+});
+
+test("Hybrid Cache keeps save_memory transient and gated by the current request", async t => {
+  const cfg = { ...cacheCfg, memoryEnabled: true, memoryAgent: true, memorySize: 400, memoryTotal: 500 };
+  const sent = [], proposed = [];
+  t.mock.method(globalThis, "fetch", async (_, options) => {
+    sent.push(JSON.parse(options.body));
+    const message = sent.length % 2 ? { tool_calls: [{ id: "m", type: "function", function: {
+      name: "call_tool", arguments: JSON.stringify({name:"save_memory", arguments:{text:"blue"}}),
+    } }] } : {content:"ok"};
+    return Response.json({ choices: [{message}] });
+  });
+  for (const content of ["remember blue", "blue"]) {
+    await runAgent({ cfg, session: { entries: [{role:"user", content}] },
+      propose(text) { proposed.push(text); return {saved:true}; }, signal: AbortSignal.timeout(2000),
+      approve: () => assert.fail(), status() {}, log() {}, delta() {} });
+  }
+  assert.deepEqual(proposed, ["blue"]);
+  assert.match(sent[0].messages.at(-1).content, /save_memory/);
+  assert.doesNotMatch(sent[2].messages.at(-1).content, /save_memory/);
+  for (const request of sent) assert.deepEqual(request.tools, sent[0].tools);
 });

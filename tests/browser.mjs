@@ -214,7 +214,15 @@ try {
   assert.equal(await panel.innerText("#routerBadge"), "Гибридный");
   await panel.click("#routerBadge");
   assert.equal(await panel.inputValue("#routerMode"), "hybrid");
-  assert.equal(await panel.locator("#routerMode option").count(), 6);
+  assert.equal(await panel.locator("#routerMode option").count(), 7);
+  await panel.selectOption("#routerMode", "hybridCache");
+  await panel.click("#config .primary");
+  await panel.waitForFunction(() => document.querySelector("#enabled").title.includes("call_tool"));
+  await panel.reload();
+  await panel.waitForSelector(".welcome");
+  assert.equal(await panel.innerText("#routerBadge"), "Hybrid Cache");
+  await panel.click("#routerBadge");
+  assert.equal(await panel.inputValue("#routerMode"), "hybridCache");
   await panel.selectOption("#routerMode", "search");
   await panel.click("#config .primary");
   await panel.waitForFunction(() => document.querySelector("#enabled").title.includes("search_tools"));

@@ -85,6 +85,7 @@ Click the mode next to the tool counter or open the tool routing section in Sett
 | Mode | How tools become available |
 | --- | --- |
 | **Hybrid** (default) | Local rules select groups from the prompt. The model can request more with `load_tools`. |
+| **Hybrid Cache** | Experimental. Keeps the base function list fixed, sends extra schemas in chat and invokes them through `call_tool`. |
 | **Tool Search** | The model calls `search_tools` with a query. Local search matches names, descriptions and keywords, adding up to four tools per call. |
 | **Groups** | The model requests one or more groups with `load_tools`. |
 | **Automatic** | Local rules match English and Russian text and exact tool names. If a tool is missing, clarify the prompt or switch to Hybrid. |
@@ -96,6 +97,10 @@ The base tools are `read_current_tab`, `web_search` and `web_fetch`. Disabled to
 Groups cover navigation (`navigation`), pages and frames (`inspection`), forms (`forms`), editors (`editors`), Smart-Lab (`smartlab`), the sandbox (`javascript`), tool creation (`development`) and user tools (`custom`). Forms and editors include inspection, and development includes the sandbox, subject to permissions.
 
 In Hybrid mode, “Open the website and fill in the form” selects navigation, inspection and forms immediately. Dynamic loading adds definitions on the next model turn. Each routing call counts toward the tool limit. Actions still require approval. Local selection costs no calls and uses no additional model.
+
+To try **Hybrid Cache**, click the mode beside the tool counter, select **Hybrid Cache** and save. In the Agent role, ask “List open tabs”, then “Which of these tabs belong to the same site?” Enable group retention to reuse schemas between requests. Local selection appends schemas to the model’s copy of your prompt. When more tools are needed, `load_tools` returns new schemas. Calls via `call_tool` use the selected tool’s normal argument and permission checks. The counter includes loaded tools and both helpers. Hover over the counter to see separate counts for native functions and schemas in the conversation.
+
+After compression, missing schemas are restored. Use `/tools reset` to clear the selection. Compare `cache` using the same model and prompts in separate fresh chats. Gains depend on the engine and chat template. If the model struggles with `call_tool` arguments, switch back to Hybrid.
 
 The counter shows the number of tools sent and the catalog total, including the routing helper when present. Hover to see names and active groups. The routing display setting controls whether collapsed loading events appear in chat.
 

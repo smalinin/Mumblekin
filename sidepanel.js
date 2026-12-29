@@ -230,7 +230,8 @@ roleSelect.onchange = async () => {
 };
 function toolCount(router = createRouter(cfg, session)) {
   roleSelect.title = tr(...roles[cfg.role].hint);
-  const names = router.functions.map((t) => t.function.name);
+  const native = router.functions, loaded = router.loaded;
+  const names = [...native, ...loaded].map((t) => t.function.name);
   const total =
     (cfg.pythonEnabled ? 1 : 0) +
     tools.length +
@@ -239,12 +240,16 @@ function toolCount(router = createRouter(cfg, session)) {
     cfg.mcpServers.reduce((n, s) => n + s.tools.length, 0);
   const info = [
     tr("Available to role", "Доступно роли") + " · " + router.allowed.length,
+    ...(router.dispatcher ? [
+      tr("Native tools", "В массиве tools") + " · " + native.length,
+      tr("Schemas in chat", "Схемы в переписке") + " · " + loaded.length,
+    ] : []),
     ...(router.groups.length ? [tr("Groups", "Группы") + " · " + router.groups.join(", ")] : []),
     ...names,
   ].join("\n");
   $("enabled").title = info;
   $("enabled").textContent =
-    tr("Tools", "Инструменты") + " · " + names.length + "/" + (total + (router.helper ? 1 : 0));
+    tr("Tools", "Инструменты") + " · " + names.length + "/" + (total + (router.helper ? 1 : 0) + (router.dispatcher ? 1 : 0));
   $("routerBadge").textContent = tr(...routingModes[router.mode]);
   $("routerBadge").title = "Tool Router · " + info;
 }
