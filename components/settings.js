@@ -11,7 +11,7 @@ import { webgpu } from "./webgpu.js";
 import { unload, selectFile } from "../lib/wllama/client.js";
 import { $, el, revokeChat, sectionHeading } from "./ui.js";
 import { defaults, listModels } from "../lib/ai/agent.js";
-import { modelURL, originsFor } from "../lib/browser/network.js";
+import { modelURL, originsFor, modelKeyPolicy } from "../lib/browser/network.js";
 import { tr } from "../lib/ai/web-client.js";
 import { tools } from "../lib/tools/index.js";
 const form = $("config"),
@@ -183,10 +183,18 @@ export function settings(cfg, onSave) {
   const remember = $("rememberKey"),
     forget = $("forgetKey");
   const save = form.querySelector(".primary");
+  const lan = $("allowLanKey");
+  let lanBase = "";
+  lan.onchange = () => {
+    lanBase = lan.checked ? modelURL(fields.base.value) : "";
+  };
   let lookup = 0;
   remember.onchange = () => ($("keyWarning").hidden = !remember.checked);
   function clear() {
     lookup++;
+    lanBase = "";
+    lan.checked = false;
+    $("lanWarning").hidden = true;
     remember.checked = false;
     remember.onchange();
     forget.hidden = true;
@@ -204,12 +212,18 @@ export function settings(cfg, onSave) {
     } catch {
       return; // The user may still be typing the address.
     }
+    $("lanWarning").hidden = modelKeyPolicy(base) !== "lan";
     const current = lookup;
     fields.key.readOnly = save.disabled = true;
     try {
       const { key, remembered } = await credentialFor(base);
       if (current !== lookup) return;
       fields.key.value = key;
+      // A previously approved key is stored under this exact API root.
+      if (key && !$("lanWarning").hidden) {
+        lan.checked = true;
+        lanBase = base;
+      }
       remember.checked = remembered;
       remember.onchange();
       forget.hidden = !remembered;
@@ -254,7 +268,7 @@ export function settings(cfg, onSave) {
     showVision();
   };
   fields.base.oninput = () => {
-    fields.provider.value = "custom";
+    if (fields.provider.value !== "local") fields.provider.value = "custom";
     restoreKey();
     showVision();
   };
@@ -319,11 +333,11 @@ export function settings(cfg, onSave) {
     data.base = modelURL(data.base);
     data.key = data.key.trim();
     data.model = data.model.trim();
-    if (
-      data.key &&
-      data.base.startsWith("http:") &&
-      !["localhost", "127.0.0.1", "[::1]"].includes(new URL(data.base).hostname)
-    )
+    const policy = modelKeyPolicy(data.base);
+    if (data.key && policy === "lan" && (!lan.checked || lanBase !== data.base))
+      throw Error(tr("Allow sending the API key over HTTP on this LAN or use HTTPS",
+        "Разрешите передачу API-ключа по HTTP в локальной сети или используйте HTTPS"));
+    if (data.key && policy === "blocked")
       throw Error(
         tr("Use HTTPS for remote API keys", "Для отправки ключа удалённому серверу используйте HTTPS"),
       );
