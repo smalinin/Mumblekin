@@ -134,7 +134,7 @@ New and replaced JS tools arrive disabled with network and page access off. The 
 
 1. Choose **Settings → Connection → Browser WebGPU · wllama**. This mode needs no model server, API key or CORS setup. Click **Check WebGPU**. A hardware adapter with `shader-f16` support is required. Check `chrome://gpu` for diagnostics.
 2. Select a model and source. For **Hugging Face**, allow the download hosts on the first save. The extension downloads weights into its own browser profile storage, separate from the terminal cache. The browser may evict them when storage runs low. For a **local file**, choose the matching GGUF or Tarkh file. The extension checks its exact size and signature. Reselect it after closing the panel or reloading the extension.
-3. Check the VRAM estimate for your context length and KV cache. The extension cannot measure available memory. Try 8K or 16K to reduce usage. Thinking and output limits are saved per model. Leave the output field blank for Auto. MiniCPM5 defaults to a 64K context and 8,192 output tokens.
+3. Check the VRAM estimate for your context length and KV cache. The extension cannot measure available memory. Try 8K or 16K to reduce usage. Thinking and output limits are saved per model. Leave the output field blank for Auto. MiniCPM5 defaults to Thinking on, a 64K context and 16,384 output tokens.
 4. Click **Save and load**. A progress indicator above the composer shows percentages and file sizes. The extension loads the model into GPU memory and warms it up. Wait for **Model ready**. **Save only** defers loading until the first request. The answer appears when generation finishes. The red square stops the worker and releases it. After a response, click **Unload** or close the panel to release VRAM. Clearing the disk cache is a separate action.
 
 **[Qwen4-35B-A3B (Tarkh-v2-M)](https://huggingface.co/RTorney/Qwen4-35B-A3B-Tarkh-Mobile-v2)** supports contexts up to 256K. Start with 64K, Auto (Q8_0) KV cache and Thinking on. With Thinking off the model may repeat tool calls. Verify calculations.
@@ -144,8 +144,8 @@ For local loading, select `Qwen4-35B-A3B-Tarkh-v2-M.tarkh` and the required `qwe
 **Reuse reasoning** is saved per WebGPU model. It requires Thinking and a compatible model template.
 
 - **Off**. The model receives the conversation and tool calls without previous reasoning.
-- **Tool calls** (default except for Nanbeige4.3) includes reasoning from the current request when returning tool results to the model. A new question starts a new cycle.
-- **Full** (default for Nanbeige4.3) also reuses reasoning from completed replies by the same model in the open chat. Enable it before the conversation. Older blocks are skipped when context is limited. Reloading the app clears this memory. Showing Thinking in the chat is a separate setting.
+- **Tool calls** (default except for Nanbeige4.3 and MiniCPM5) includes reasoning from the current request when returning tool results to the model. A new question starts a new cycle.
+- **Full** (default for Nanbeige4.3 and all MiniCPM5 variants) also reuses reasoning from completed replies by the same model in the open chat. Enable it before the conversation. Older blocks are skipped when context is limited. Reloading the app clears this memory. Showing Thinking in the chat is a separate setting.
 
 | Model | Automatic KV format |
 | --- | --- |

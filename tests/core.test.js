@@ -173,13 +173,13 @@ test("Neutrino reasoning levels reach the chat template and migrate old settings
 test("wllama terminal profiles and text tools", () => {
   assert.equal(Object.keys(browserModels).length, 9);
   assert.equal(browserProfile(miniId).miniContextK, 64);
-  assert.equal(browserProfile(miniId).miniMaxTokens, 8192);
+  assert.equal(browserProfile(miniId).miniMaxTokens, 16384);
   assert.equal(defaults.max_tokens, 65536);
   const output = (miniContextK, miniOutputOverride) =>
     browserProfile(miniId, { miniContextK, miniOutputOverride }).miniMaxTokens;
   assert.equal(output(128, 65536), 65536);
-  assert.equal(output(128, 65537), 8192);
-  assert.equal(output(64, 65536), 8192);
+  assert.equal(output(128, 65537), 16384);
+  assert.equal(output(64, 65536), 16384);
   assert.equal(output(64, 32768), 32768);
   for (const id of Object.keys(browserModels)) {
     const request = miniRequest({ messages: [{ role: "user", content: "hi" }], tools, max_tokens: 1234 }, id);
@@ -1527,7 +1527,7 @@ test("WebGPU preserves reasoning only within the selected scope and model", asyn
   const { browserProfile, miniRequest, rememberReasoning, withReasoning, miniId } = await import("../lib/wllama/minicpm-model.js");
   const model = "Qwen4-35B-A3B-Tarkh-v2-M";
   assert.equal(browserProfile(model).miniPreserve, "tools");
-  assert.equal(browserProfile(miniId).miniPreserve, "tools");
+  assert.equal(browserProfile(miniId).miniPreserve, "full");
   for (const miniPreserve of ["off", "full"])
     assert.equal(browserProfile(miniId, { miniPreserve }).miniPreserve, miniPreserve);
   assert.equal(browserProfile(model, { miniPreserve: "invalid" }).miniPreserve, "tools");
@@ -1551,12 +1551,16 @@ test("WebGPU preserves reasoning only within the selected scope and model", asyn
   assert.deepEqual(fields(miniRequest({ messages }, nan, false, false)), ["", "", "", ""]);
   for (const miniPreserve of ["off", "tools"])
     assert.equal(browserProfile(nan, { miniPreserve }).miniPreserve, miniPreserve);
-  for (const suffix of ["", "-L"]) {
-    const id = "MiniCPM5-15B-A2.5B-Tarkh-v2" + suffix;
-    assert.equal(browserProfile(id).miniPreserve, "tools");
-    const request = miniRequest({ messages }, id, false, true);
+  for (const variant of ["MIX-Q4_K_M", "MIX-IQ3_XS", "Tarkh-v2", "Tarkh-v2-L"]) {
+    const id = "MiniCPM5-15B-A2.5B-" + variant;
+    assert.equal(browserProfile(id).miniPreserve, "full");
+    assert.equal(browserProfile(id).miniThinking, true);
+    assert.equal(browserProfile(id, { miniThinking: false }).miniThinking, false);
+    assert.equal(browserProfile(id, { miniPreserve: "tools" }).miniPreserve, "tools");
+    const request = miniRequest({ messages }, id);
+    assert.equal(request.chat_template_kwargs.enable_thinking, true);
     assert.equal(request.chat_template_kwargs.preserve_thinking, true);
-    assert.deepEqual(fields(request), ["", "", "current", ""]);
+    assert.deepEqual(fields(request), ["earlier", "", "current", ""]);
   }
   assert.deepEqual(fields(run()), ["", "", "current", ""]);
   assert.equal(run().chat_template_kwargs.preserve_thinking, true);
@@ -1568,7 +1572,7 @@ test("WebGPU preserves reasoning only within the selected scope and model", asyn
   assert.deepEqual(fields(run("full")), ["earlier", "", "current", ""]);
   assert.deepEqual(fields(run("off")), ["", "", "", ""]);
   assert.deepEqual(fields(run("full", false)), ["", "", "", ""]);
-  assert.deepEqual(fields(miniRequest({ messages }, miniId, false, true)), ["", "", "current", ""]);
+  assert.deepEqual(fields(miniRequest({ messages }, miniId, false, true, undefined, "tools")), ["", "", "current", ""]);
   assert.equal(reply.reasoning_content, undefined);
 });
 
