@@ -562,6 +562,10 @@ small {
 #permission .buttons {
   flex-wrap: wrap;
 }
+#options {
+  width: 75vw;
+  min-width: min(94vw, 480px);
+}
 #options[open],
 #config {
   display: flex;
