@@ -211,6 +211,8 @@ try {
   await panel.press("#resetRole", "Escape");
   await panel.selectOption("#assistantRole", "agent");
   await panel.waitForFunction(() => document.querySelector("#enabled").title.includes("load_tools"));
+  assert.ok(await panel.isVisible("#gpuStats"));
+  assert.equal(await panel.innerText("#cacheRate"), "cache —");
   assert.equal(await panel.innerText("#routerBadge"), "Гибридный");
   await panel.click("#routerBadge");
   assert.equal(await panel.inputValue("#routerMode"), "hybrid");
