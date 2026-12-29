@@ -140,7 +140,7 @@ New and replaced JS tools arrive disabled with network and page access off. The 
 | Model | Automatic KV format |
 | --- | --- |
 | MiniCPM5 Q4_K_M and IQ3_XS | Q8_0 |
-| Tarkh v2 and v2-L | Q8_0 |
+| MiniCPM5-15B (Tarkh-v2) and MiniCPM5-15B (Tarkh-v2-L) | Q8_0 |
 | Gemma 4 E2B and E4B | FP16 |
 | Neutrino 2 | Q8_0 |
 | Nanbeige4.3 Q6_K | Q4_0 |
