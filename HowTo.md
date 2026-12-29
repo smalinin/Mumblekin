@@ -167,7 +167,9 @@ Streaming updates statistics with each batch of reasoning or reply text. When th
 - **cache** is the fraction of input tokens reused from the KV cache. Hover for cached and total token counts. With Vision enabled, the engine can also reuse matching prompt prefixes containing images.
 - The figures cover the latest model call, including intermediate tool steps. A dash means no data is available.
 
-Use the E2B Vision module (0.99 GB) from the E2B repository with Gemma 4 E2B (3.11 GB). Its rating is preliminary. The assistant supports text, six core tools, optional automation and enabled custom tools. Vision is available for Qwen4, Gemma 4 E2B, E4B and Neutrino 2. Local generation processes chat content inside the browser. Search and Web Fetch still contact external sites with your approval.
+The preliminary WebGPU rating (★, out of 5) uses eight prompts in Terminal at 64K. Tool use accounts for 25%, calculations 20%, follow-up answers 20%, Russian 10%, generation speed 10%, KV cache reuse 5% and reliable completion 10%. The test used simulated market data on an RTX 4090. It did not assess Vision. Check calculations independently.
+
+Use the E2B Vision module (0.99 GB) from the E2B repository with Gemma 4 E2B (3.11 GB). The assistant supports text, six core tools, optional automation and enabled custom tools. Vision is available for Qwen4, Gemma 4 E2B, E4B and Neutrino 2. Local generation processes chat content inside the browser. Search and Web Fetch still contact external sites with your approval.
 
 ## Maya
 
