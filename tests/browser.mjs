@@ -1257,7 +1257,7 @@ try {
   await click("settings");
   await panel.selectOption("[name=provider]", "browser");
   assert.ok(await panel.isHidden("#tgSpeed"));
-  assert.equal(await panel.locator("#gpuModel option").count(), 8);
+  assert.equal(await panel.locator("#gpuModel option").count(), 9);
   for (const suffix of ["", "-L"]) {
     const id = "MiniCPM5-15B-A2.5B-Tarkh-v2" + suffix;
     const label = await panel.locator('#gpuModel option[value="' + id + '"]').textContent();

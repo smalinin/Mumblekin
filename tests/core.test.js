@@ -171,7 +171,7 @@ test("Neutrino reasoning levels reach the chat template and migrate old settings
   }
 });
 test("wllama terminal profiles and text tools", () => {
-  assert.equal(Object.keys(browserModels).length, 8);
+  assert.equal(Object.keys(browserModels).length, 9);
   assert.equal(browserProfile(miniId).miniContextK, 64);
   assert.equal(browserProfile(miniId).miniMaxTokens, 8192);
   assert.equal(defaults.max_tokens, 65536);
@@ -492,7 +492,7 @@ test("WebGPU only takes inline images with a vision projector enabled", () => {
     { type: "image_url", image_url: { url: "data:image/png;base64,YQ==" } },
   ];
   const ids = Object.keys(browserModels).filter((id) => browserModels[id].projector);
-  assert.equal(ids.length, 3);
+  assert.equal(ids.length, 4);
   for (const model of ids) {
     const cfg = { model, provider: "browser", profile: { miniVision: false } };
     assert.throws(() => checkImages(cfg));
@@ -1508,4 +1508,17 @@ test("optional web limits use saved defaults, accept integer strings and respect
     for (const invalid of ["", "5abc", true, 1.5, ["5"]]) assert.throws(() => parse(invalid), /Invalid argument/);
   }
   assert.throws(() => validate(tools, "web_fetch", '{"url":"https://example.org","offset":"1"}'));
+});
+
+test("Qwen4 M always loads PLE, only adds BF16 for Vision and supports up to 256k", async () => {
+  const { browserProfile, browserWeights, browserKVCache, kvCacheMiB } = await import("../lib/wllama/minicpm-model.js");
+  const id = "Qwen4-35B-A3B-Tarkh-v2-M";
+  const [main, ple, projector] = browserWeights(id, true);
+  assert.deepEqual(browserWeights(id, false), [main, ple]);
+  assert.ok(ple.url.endsWith("/qwen4_ple.tarkh"));
+  assert.ok(projector.url.endsWith("/mmproj-BF16.gguf"));
+  assert.equal(browserKVCache(id, "auto"), "q8_0");
+  for (const miniContextK of [128, 256]) assert.equal(browserProfile(id, {miniContextK}).miniContextK, miniContextK);
+  assert.equal(browserProfile(id, {miniContextK:512}).miniContextK, 64);
+  assert.deepEqual(["f16","q8_0","q4_0"].map(k => kvCacheMiB(id, 256, k)), [6400,3400,1800]);
 });

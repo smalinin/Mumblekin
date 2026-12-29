@@ -15,6 +15,7 @@ import {
   deleteCache,
   currentFile,
   currentProjector,
+  currentPle,
   selectFile,
   validFile,
   hfHosts,
@@ -31,6 +32,7 @@ export function webgpu(cfg, fields) {
     file = $("gpuFile"),
     vision = $("gpuVision"),
     proj = $("projectorFile"),
+    ple = $("pleFile"),
     context = $("gpuContext"),
     kv = $("gpuKV"),
     thinking = $("gpuThink"),
@@ -91,6 +93,12 @@ export function webgpu(cfg, fields) {
     $("gpuSelected").textContent = chosen()?.name || entry.url.split("/").pop();
     file.accept = entry.extension || ".gguf";
     kv.options[0].textContent = "Auto (" + pretty(browserKVCache(model)) + ")";
+    $("gpuPle").hidden = !entry.ple;
+    ple.hidden = !fromFile();
+    if (entry.ple) {
+      $("pleLink").href = entry.ple.url + "?download=true";
+      $("pleLink").textContent = tr("Required", "Обязательно") + " · qwen4_ple.tarkh · " + format(entry.ple.size);
+    }
     $("gpuImages").hidden = !entry.projector;
     $("projectorBox").hidden = !p.miniVision;
     proj.hidden = !fromFile();
@@ -116,10 +124,12 @@ export function webgpu(cfg, fields) {
     model = p.miniModel;
     picker.value = model;
     file.value = "";
-    proj.value = "";
+    proj.value = ple.value = "";
     vision.checked = p.miniVision;
     source.value = p.miniSource;
     kv.value = p.miniKVCache;
+    context.querySelector('option[value="256"]')?.remove();
+    if (browserModels[model].maxContextK === 256) context.add(new Option("256K", "256"));
     context.value = p.miniContextK;
     const levels = browserModels[model].efforts;
     thinking.closest("label").hidden = !!levels;
@@ -189,7 +199,7 @@ export function webgpu(cfg, fields) {
       profiles = { ...cfg.profiles };
       model = null;
       picker.replaceChildren(
-        ...Object.entries(browserModels).map(([id, m]) => new Option(m.label + " - " + format(m.size), id)),
+        ...Object.entries(browserModels).map(([id, m]) => new Option(m.label + " - " + format(m.size + (m.ple?.size ?? 0)), id)),
       );
       $("gpuHardware").textContent = "";
       toggle();
@@ -198,6 +208,7 @@ export function webgpu(cfg, fields) {
     async read() {
       const p = profile(),
         input = fromFile() ? chosen() : null,
+        table = fromFile() && browserModels[model].ple ? ple.files[0] || currentPle(model) : null,
         projector = fromFile() && p.miniVision ? proj.files[0] || currentProjector(model) : null;
       if (
         fromFile() &&
@@ -208,6 +219,9 @@ export function webgpu(cfg, fields) {
       )
         throw Error(tr("Select the matching mmproj file", "Выберите подходящий файл mmproj"));
       if (fromFile()) {
+        if (browserModels[model].ple && (!table || table.size !== browserModels[model].ple.size ||
+            (await table.slice(0, 8).text()) !== "TARKH001"))
+          throw Error(tr("Select qwen4_ple.tarkh", "Выберите qwen4_ple.tarkh"));
         if (!(await validFile(input, model)))
           throw Error(
             tr("Select the matching model file", "Выберите подходящий файл модели") +
@@ -236,7 +250,7 @@ export function webgpu(cfg, fields) {
         steps: Number(fields.steps.value),
         enabled: new FormData($("config")).getAll("enabled"),
       };
-      selectFile(model, input, projector);
+      selectFile(model, input, projector, table);
       if (!isLoaded(data)) unload();
       return data;
     },

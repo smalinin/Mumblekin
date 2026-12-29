@@ -451,6 +451,7 @@ function shards(weights, meta) {
 
 // src/tarkh.ts
 var formats = {
+  tvq1p5_2d: [-1, 48, 16],
   tvq2: [136, 64, 32],
   tvq2p5: [137, 80, 64],
   tvq3: [138, 96, 128],
@@ -521,27 +522,7 @@ var tarkhChatTemplate = String.raw`{{- bos_token }}
     {{- '\n</think>\n\n' }}
   {%- endif %}
 {%- endif %}`;
-function metadata(tok, draft, large = false) {
-  const eagle = draft === "draft-eagle3", dspark = draft === "draft-dspark";
-  const tokens = new Array(130560).fill("");
-  const types = new Int32Array(tokens.length).fill(1);
-  check(tok.model.type === "BPE" && tok.model.merges.length === 129794, "BPE");
-  for (const [s, id] of Object.entries(tok.model.vocab)) {
-    check(Number.isInteger(id) && id >= 0 && id < tokens.length, "token id");
-    tokens[id] = s;
-  }
-  for (const t of tok.added_tokens) {
-    check(
-      Number.isInteger(t.id) && t.id >= 0 && t.id < tokens.length,
-      "special token id"
-    );
-    tokens[t.id] = t.content;
-    types[t.id] = t.special ? 3 : 4;
-  }
-  check(
-    tokens.indexOf("") === -1 && tokens[0] === "<s>" && tokens[1] === "</s>" && tokens[130072] === "<|im_start|>" && tokens[130073] === "<|im_end|>",
-    "vocabulary"
-  );
+function metadataWriter() {
   const w = new Writer();
   let count = 0;
   function key(k, type) {
@@ -566,6 +547,38 @@ function metadata(tok, draft, large = false) {
     w.u32(t);
     w.u64(n);
   }
+  return {
+    w,
+    key,
+    str,
+    uint,
+    flag,
+    array,
+    finish: () => ({ count, bytes: w.finish(1) })
+  };
+}
+function metadata(tok, draft, large = false) {
+  const eagle = draft === "draft-eagle3", dspark = draft === "draft-dspark";
+  const tokens = new Array(130560).fill("");
+  const types = new Int32Array(tokens.length).fill(1);
+  check(tok.model.type === "BPE" && tok.model.merges.length === 129794, "BPE");
+  for (const [s, id] of Object.entries(tok.model.vocab)) {
+    check(Number.isInteger(id) && id >= 0 && id < tokens.length, "token id");
+    tokens[id] = s;
+  }
+  for (const t of tok.added_tokens) {
+    check(
+      Number.isInteger(t.id) && t.id >= 0 && t.id < tokens.length,
+      "special token id"
+    );
+    tokens[t.id] = t.content;
+    types[t.id] = t.special ? 3 : 4;
+  }
+  check(
+    tokens.indexOf("") === -1 && tokens[0] === "<s>" && tokens[1] === "</s>" && tokens[130072] === "<|im_start|>" && tokens[130073] === "<|im_end|>",
+    "vocabulary"
+  );
+  const { w, key, str, uint, flag, array, finish } = metadataWriter();
   const arch = dspark ? "dflash" : eagle ? "eagle3" : "minicpm5_moe";
   str("general.architecture", arch);
   str(
@@ -628,7 +641,7 @@ function metadata(tok, draft, large = false) {
   array("tokenizer.ggml.merges", 8 /* STRING */, tok.model.merges.length);
   for (const pair of tok.model.merges) w.str(pair.join(" "));
   str("tokenizer.chat_template", tarkhChatTemplate);
-  return { count, bytes: w.finish(1) };
+  return finish();
 }
 function embedQ8(values, scales, width) {
   return __async(this, null, function* () {
@@ -881,14 +894,25 @@ function dsparkWeights(file) {
     return { weights, ids };
   });
 }
-function prepareTarkhFiles(blobs, draft) {
+function qwen4IndexerTopK(budget, override) {
+  check(budget === 2048 || budget === 4096, "Qwen4 indexer_budget");
+  const topK = override === void 0 ? budget : override;
+  check(
+    topK === 2048 || topK === 4096,
+    "tarkh_indexer_top_k must be 2048 or 4096"
+  );
+  return topK;
+}
+function prepareTarkhFiles(blobs, draft, indexerTopK) {
   return __async(this, null, function* () {
     const files = [...blobs];
+    const tarkh = [];
     let pack;
     for (const file of draft instanceof Blob ? [...blobs, draft] : blobs) {
       const magic = new TextDecoder().decode(
         yield file.slice(0, 8).arrayBuffer()
       );
+      if (magic === "TARKH001" && file !== draft) tarkh.push(file);
       if (!magic.startsWith("QE3Q") && !magic.startsWith("DSPK")) {
         check(
           !(file instanceof File && /\.dspk$/i.test(file.name)),
@@ -910,27 +934,84 @@ function prepareTarkhFiles(blobs, draft) {
     const spec = pack == null ? void 0 : pack.spec;
     if (pack)
       check(files.length === 1, spec + " requires one MiniCPM5 Tarkh-v2 model");
-    const converted = files.length === 1 ? yield prepareTarkh(files[0], pack) : null;
+    let table;
+    let sidecar;
+    if (tarkh.length && files.length > 1 && !pack) {
+      for (const file of tarkh) {
+        const prefix = yield file.slice(0, 16).arrayBuffer();
+        check(prefix.byteLength === 16, "header length");
+        const start = 16 + Number(new DataView(prefix).getBigUint64(8, true));
+        if (start > 65536 || start > file.size || start % 64) continue;
+        const h = JSON.parse(yield file.slice(16, start).text());
+        if (h.model_type !== "qwen4_ple_table") continue;
+        check(!table, "multiple PLE files");
+        table = [file, start, h];
+        files.splice(files.indexOf(file), 1);
+      }
+      const extra = files.filter((f) => !tarkh.includes(f));
+      if (extra.length || draft) {
+        check(
+          extra.length <= 1 && !(draft && extra.length),
+          "expected one Qwen4 vision projector or DFlash-2 draft"
+        );
+        check(table, "Qwen4 requires qwen4_ple.tarkh");
+        const file = draft != null ? draft : extra[0];
+        check(file instanceof Blob, "expected a local Qwen4 DFlash-2 GGUF");
+        const { arch, tensors } = yield readHeader(file);
+        const shape = (name) => {
+          var _a;
+          return (_a = tensors.find((t) => t.name === name)) == null ? void 0 : _a.shape.join();
+        };
+        if (draft || arch === "dflash") {
+          check(
+            arch === "dflash" && shape("fc.weight") === "10240,2048" && shape("selector_hidden.weight") === "2048,256" && shape("selector_predecessor.weight") === "256,248320" && shape("selector_successor.weight") === "256,248320",
+            "expected a Qwen4-35B-A3B DFlash-2 GGUF"
+          );
+        } else {
+          check(
+            arch === "clip" && shape("v.patch_embd.weight") === "16,16,3,1152" && shape("mm.2.weight") === "4608,2048",
+            "expected a Qwen4-35B-A3B vision projector GGUF"
+          );
+        }
+        if (!draft) {
+          sidecar = file;
+          files.splice(files.indexOf(file), 1);
+        }
+      }
+      check(files.length === 1, "expected one Tarkh model");
+    }
+    const ple = table && (yield qwen4Ple(...table));
+    const converted = files.length === 1 ? yield prepareTarkh(files[0], pack, ple, indexerTopK) : null;
+    check(!ple || converted, "PLE requires Qwen4 M");
     check(!pack || converted, spec + " requires MiniCPM5 Tarkh-v2");
-    return { files: converted != null ? converted : files, spec };
+    const modelFiles = converted != null ? converted : files;
+    if (sidecar) modelFiles.push(sidecar);
+    return { files: modelFiles, spec, ple: ple == null ? void 0 : ple.blob };
   });
 }
 function mixedExperts(experts) {
-  check(experts.length === 160, "expert count");
+  const qwen = experts.length === 256;
+  check(qwen || experts.length === 160, "expert count");
   const index = new Uint32Array(experts.length);
   const parts = [];
   let offset = index.byteLength;
   let hot = 0;
   for (const [i, { code, data }] of experts.entries()) {
-    check(code === "tvq2p5" || code === "tvq4", "v2-L expert format");
+    if (qwen)
+      check(code === "tvq1p5_2d" || code === "tvq2", "Qwen4 M expert format");
+    else check(code === "tvq2p5" || code === "tvq4", "v2-L expert format");
     check(data.size % 4 === 0, "expert alignment");
-    index[i] = offset + Number(code === "tvq4");
-    if (code === "tvq4") hot++;
+    const tag = qwen ? 2 + Number(code === "tvq2") : Number(code === "tvq4");
+    index[i] = offset + tag;
+    hot += tag & 1;
     offset += data.size;
     parts.push(...data.parts);
   }
-  check(hot === 56 || hot === 80, "v2-L expert mix");
-  const [type, block] = hot === 56 ? [140, 100] : [141, 108];
+  check(
+    qwen ? hot === 128 : hot === 56 || hot === 80,
+    qwen ? "Qwen4 M expert mix" : "v2-L expert mix"
+  );
+  const [type, block] = qwen ? [142, 60] : hot === 56 ? [140, 100] : [141, 108];
   parts.unshift({
     source: new Blob([index]),
     offset: 0,
@@ -941,9 +1022,9 @@ function mixedExperts(experts) {
     data: layout(parts, 2048 * 512 / 256 * experts.length * block)
   };
 }
-function prepareTarkh(blob, pack) {
+function prepareTarkh(blob, pack, ple, indexerTopK) {
   return __async(this, null, function* () {
-    var _a;
+    var _a, _b, _c;
     const prefix = yield blob.slice(0, 16).arrayBuffer();
     const magic = new TextDecoder().decode(prefix.slice(0, 8));
     if (!magic.startsWith("TARKH")) return null;
@@ -954,8 +1035,9 @@ function prepareTarkh(blob, pack) {
       "header length"
     );
     const h = JSON.parse(yield blob.slice(16, start).text());
+    check(h.model_type !== "qwen4_ple_table", "PLE requires Qwen4 M");
     check(
-      h.format === "tarkh" && h.version === 1 && h.model_type === "minicpm5_moe",
+      h.format === "tarkh" && h.version === 1 && (h.model_type === "minicpm5_moe" || h.model_type === "qwen4_moe"),
       "model"
     );
     function piece(p, bytes) {
@@ -980,13 +1062,6 @@ function prepareTarkh(blob, pack) {
       });
     }
     const cfg = yield json("config.json", 65536);
-    check(
-      cfg.model_type === "minicpm5_moe" && cfg.num_hidden_layers === 28 && cfg.hidden_size === 2048 && cfg.num_attention_heads === 32 && cfg.num_key_value_heads === 2 && cfg.head_dim === 128 && cfg.rope_theta === 5e6 && cfg.rms_norm_eps === 1e-6 && cfg.max_position_embeddings === 524288 && cfg.vocab_size === 130560 && cfg.intermediate_size === 8192 && cfg.moe_intermediate_size === 512 && cfg.first_k_dense_replace === 1 && cfg.n_shared_experts === 1 && cfg.routed_scaling_factor === 3.66 && cfg.n_routed_experts === 160 && cfg.num_experts_per_tok === 16 && cfg.use_gated_attention,
-      "expected MiniCPM5-15B-A2.5B"
-    );
-    const dense = (_a = h.tensors["model.layers.0.self_attn.q_proj.weight"]) == null ? void 0 : _a.code;
-    check(dense === "tvq3" || dense === "tvq4", "attention format");
-    const large = dense === "tvq4";
     const weights = [];
     function tensor(name, kind, ...shape) {
       const t = h.tensors[name];
@@ -1000,7 +1075,11 @@ function prepareTarkh(blob, pack) {
     const perms = /* @__PURE__ */ new Map();
     const unitParts = [];
     const fromBlob = (source) => layout([{ source, offset: 0, size: source.size }]);
-    function matrix(t, first, rows, step = rows, mixed = false) {
+    function vHead(i) {
+      return i % 16 * 2 + Math.floor(i / 16);
+    }
+    const outputPerms = /* @__PURE__ */ new Set();
+    function matrix(t, first, rows, step = rows, mixed = false, vStart = -1) {
       const [n, k] = t.shape;
       check(
         Object.hasOwn(formats, t.code) && t.rot_in === 256 && t.rot_out === 1 && Number.isFinite(t.unit) && t.unit > 0,
@@ -1026,6 +1105,16 @@ function prepareTarkh(blob, pack) {
         [scales, 2],
         [packed, k / 256 * block]
       ]) {
+        if (vStart >= 0) {
+          if (vStart) parts.push(__spreadProps(__spreadValues({}, src), { size: vStart * stride }));
+          for (let i = 0; i < 32; i++)
+            parts.push({
+              source: blob,
+              offset: src.offset + (vStart + 128 * vHead(i)) * stride,
+              size: 128 * stride
+            });
+          continue;
+        }
         for (let i = first; i < n; i += step)
           parts.push({
             source: blob,
@@ -1036,14 +1125,18 @@ function prepareTarkh(blob, pack) {
       const size = n / step * rows * k / 256 * (block + 4);
       return layout(parts, mixed ? void 0 : size);
     }
-    function linear(dst, src, n, k, code = dense) {
+    function linear(dst, src, n, k, code) {
+      var _a2;
       const t = tensor(src, "tvq", n, k);
-      check(t.code === code, src);
+      check(t.code === code && ((_a2 = formats[code]) == null ? void 0 : _a2[0]) > 0, src);
+      const vStart = src.endsWith("linear_attn.in_proj_qkv.weight") ? 4096 : src.endsWith("linear_attn.in_proj_z.weight") ? 0 : -1;
+      if (src.endsWith("linear_attn.out_proj.weight"))
+        outputPerms.add(h.tensors[t.perm_in]);
       weights.push({
         name: dst + ".weight",
         shape: [k, n],
         type: formats[code][0],
-        data: matrix(t, 0, n)
+        data: matrix(t, 0, n, n, false, vStart)
       });
     }
     function exact(name, src, ...shape) {
@@ -1056,6 +1149,25 @@ function prepareTarkh(blob, pack) {
           const u = new Uint16Array(yield data.arrayBuffer());
           data = new Blob([Uint32Array.from(u, (x) => x << 16)]);
         }
+        if (h.model_type === "qwen4_moe") {
+          const x = new Float32Array(yield data.arrayBuffer());
+          if (src.endsWith("A_log"))
+            for (let i = 0; i < x.length; i++) x[i] = -Math.exp(x[i]);
+          if (src.includes("norm") && !src.endsWith("linear_attn.norm.weight"))
+            for (let i = 0; i < x.length; i++) x[i] += 1;
+          if (src.includes(".linear_attn.") && !src.endsWith("norm.weight")) {
+            const y = x.slice();
+            const start2 = src.endsWith("conv1d.weight") ? 4096 * 4 : 0;
+            const width = (x.length - start2) / 32;
+            for (let i = 0; i < 32; i++) {
+              const from = start2 + vHead(i) * width;
+              x.set(y.subarray(from, from + width), start2 + i * width);
+            }
+          }
+          if (src.endsWith("linear_attn.conv1d.weight")) shape = [8192, 4];
+          if (src.endsWith("shared_expert_gate.weight")) shape = [2048];
+          data = new Blob([x]);
+        }
         weights.push({
           name,
           shape: shape.reverse(),
@@ -1064,6 +1176,196 @@ function prepareTarkh(blob, pack) {
         });
       });
     }
+    function qwen4Weights(c) {
+      return __async(this, null, function* () {
+        check(
+          (c == null ? void 0 : c.model_type) === "qwen4_moe_text" && c.hidden_size === 2048 && c.num_hidden_layers === 40 && c.num_experts === 256 && c.num_experts_per_tok === 8 && c.moe_intermediate_size === 512 && c.vocab_size === 248320 && c.hc_count === 4 && c.hc_lowrank === 256 && c.full_attention_interval === 4 && c.linear_num_key_heads === 16 && c.linear_num_value_heads === 32 && c.head_dim === 256 && c.num_attention_heads === 16 && c.num_key_value_heads === 2 && c.indexer_compress_ratio === 4 && c.ngram_size === 3 && c.heads_per_ngram === 8 && Array.isArray(c.ple_layer_ids) && c.ple_layer_ids.join() === "2",
+          "Qwen4 M configuration"
+        );
+        const base = "model.language_model.";
+        const e2 = tensor(base + "embed_tokens.weight", "int8row", 248320, 2048);
+        const emb = yield embedQ8(
+          span(e2.u8, 248320 * 2048),
+          span(e2.scale, 248320 * 2),
+          2048
+        );
+        weights.push({
+          name: "token_embd.weight",
+          shape: [2048, 248320],
+          type: 8,
+          data: fromBlob(emb)
+        });
+        linear("output", "lm_head.weight", 248320, 2048, "tvq3");
+        const head = base + "hyper_connection_mixer.";
+        yield exact("output_hc_norm.weight", head + "hc_norm.weight", 8192);
+        yield exact(
+          "output_hc_down.weight",
+          head + "input_mix_weight_down.weight",
+          256,
+          8192
+        );
+        yield exact(
+          "output_hc_up.weight",
+          head + "input_mix_weight_up.weight",
+          8192,
+          256
+        );
+        for (let i = 0; i < 40; i++) {
+          const src = base + "layers." + i + ".", dst = "blk." + i + ".";
+          const mixed = i !== 0 && i !== 39;
+          const code = mixed ? "tvq2p5" : "tvq4";
+          for (const role of ["attn", "mlp"]) {
+            const hc = src + role + "_hyper_connection.", out = dst + "hc_" + (role === "mlp" ? "ffn" : "attn") + "_";
+            yield exact(out + "norm.weight", hc + "hc_norm.weight", 8192);
+            yield exact(
+              out + "inject.weight",
+              hc + "block_inject_weight.weight",
+              4,
+              8192
+            );
+            linear(
+              out + "down",
+              hc + "input_mix_weight_down.weight",
+              256,
+              8192,
+              code
+            );
+            linear(out + "up", hc + "input_mix_weight_up.weight", 8192, 256, code);
+          }
+          if (i === 1) {
+            const p = src + "ple.";
+            linear(dst + "ple_key", p + "key_proj.weight", 8192, 2048, "tvq4");
+            linear(dst + "ple_value", p + "value_proj.weight", 2048, 2048, "tvq4");
+            for (const name of ["norm_conv", "norm_key", "norm_query"])
+              yield exact(
+                dst + "ple_" + name + ".weight",
+                p + name + ".weight",
+                8192
+              );
+            yield exact(dst + "ple_conv1d.weight", p + "conv1d.weight", 8192, 1, 4);
+          }
+          if (i % 4 === 3) {
+            const a = src + "self_attn.";
+            for (const name of ["q", "k", "v"])
+              linear(
+                dst + "attn_" + name,
+                a + name + "_proj.weight",
+                name === "q" ? 8192 : 512,
+                2048,
+                code
+              );
+            linear(dst + "attn_output", a + "o_proj.weight", 2048, 4096, code);
+            linear(
+              dst + "indexer.q_proj",
+              a + "indexer.index_qk_proj.weight",
+              640,
+              2048,
+              code
+            );
+            for (const name of ["q", "k"]) {
+              yield exact(
+                dst + "attn_" + name + "_norm.weight",
+                a + name + "_norm.weight",
+                256
+              );
+              yield exact(
+                dst + "indexer." + name + "_norm.weight",
+                a + "indexer." + name + "_layernorm.weight",
+                128
+              );
+            }
+          } else {
+            const a = src + "linear_attn.";
+            linear(dst + "attn_qkv", a + "in_proj_qkv.weight", 8192, 2048, code);
+            linear(dst + "attn_gate", a + "in_proj_z.weight", 4096, 2048, code);
+            linear(dst + "ssm_out", a + "out_proj.weight", 2048, 4096, code);
+            yield exact(dst + "ssm_conv1d.weight", a + "conv1d.weight", 8192, 1, 4);
+            yield exact(dst + "ssm_a", a + "A_log", 32);
+            yield exact(dst + "ssm_dt.bias", a + "dt_bias", 32);
+            yield exact(dst + "ssm_beta.weight", a + "in_proj_b.weight", 32, 2048);
+            yield exact(dst + "ssm_alpha.weight", a + "in_proj_a.weight", 32, 2048);
+            yield exact(dst + "ssm_norm.weight", a + "norm.weight", 128);
+          }
+          yield exact(
+            dst + "ffn_gate_inp.weight",
+            src + "mlp.gate.weight",
+            256,
+            2048
+          );
+          yield exact(
+            dst + "ffn_gate_inp_shexp.weight",
+            src + "mlp.shared_expert_gate.weight",
+            1,
+            2048
+          );
+          for (const p of ["gate", "up", "down"]) {
+            const down = p === "down", k = down ? 512 : 2048, n = down ? 2048 : 512;
+            linear(
+              dst + "ffn_" + p + "_shexp",
+              src + "mlp.shared_expert." + p + "_proj.weight",
+              n,
+              k,
+              "tvq4"
+            );
+            const name = dst + "ffn_" + p + "_exps.weight", shape = [k, n, 256];
+            const experts = Array.from({ length: 256 }, (_, j) => {
+              const t = tensor(
+                src + "mlp.experts." + j + (down ? ".down" : ".gate_up"),
+                "tvq",
+                down ? 2048 : 1024,
+                k
+              );
+              check(mixed || t.code === "tvq2", name);
+              return {
+                code: t.code,
+                data: matrix(t, p === "up" ? 512 : 0, n, t.shape[0], mixed)
+              };
+            });
+            if (mixed) weights.push(__spreadValues({ name, shape }, mixedExperts(experts)));
+            else
+              weights.push({
+                name,
+                shape,
+                type: formats.tvq2[0],
+                data: layout(experts.flatMap((x) => x.data.parts))
+              });
+          }
+        }
+      });
+    }
+    if (h.model_type === "qwen4_moe") {
+      check(
+        !pack && ple,
+        "Qwen4 M requires qwen4_ple.tarkh without a MiniCPM5 draft"
+      );
+      check(
+        ((_a = h.recipe) == null ? void 0 : _a.v21_recipe) === "M-NEON-128-L0hot-D4sh",
+        "expected Qwen4 v2-M"
+      );
+      const topK = qwen4IndexerTopK((_b = cfg.text_config) == null ? void 0 : _b.indexer_budget, indexerTopK);
+      yield qwen4Weights(cfg.text_config);
+      yield finishUnits(403);
+      const ranks = h.files["tiktoken.model"];
+      check((ranks == null ? void 0 : ranks.nbytes) > 0 && ranks.nbytes < 8 * __pow(1024, 2), "tiktoken.model");
+      const tok2 = yield json("tokenizer_config.json", 65536);
+      return shards(
+        weights,
+        qwen4Metadata(
+          yield span(ranks, ranks.nbytes).text(),
+          tok2.added_tokens_decoder,
+          ple,
+          topK
+        )
+      );
+    }
+    check(!ple, "unexpected PLE");
+    check(
+      cfg.model_type === "minicpm5_moe" && cfg.num_hidden_layers === 28 && cfg.hidden_size === 2048 && cfg.num_attention_heads === 32 && cfg.num_key_value_heads === 2 && cfg.head_dim === 128 && cfg.rope_theta === 5e6 && cfg.rms_norm_eps === 1e-6 && cfg.max_position_embeddings === 524288 && cfg.vocab_size === 130560 && cfg.intermediate_size === 8192 && cfg.moe_intermediate_size === 512 && cfg.first_k_dense_replace === 1 && cfg.n_shared_experts === 1 && cfg.routed_scaling_factor === 3.66 && cfg.n_routed_experts === 160 && cfg.num_experts_per_tok === 16 && cfg.use_gated_attention,
+      "expected MiniCPM5-15B-A2.5B"
+    );
+    const dense = (_c = h.tensors["model.layers.0.self_attn.q_proj.weight"]) == null ? void 0 : _c.code;
+    check(dense === "tvq3" || dense === "tvq4", "attention format");
+    const large = dense === "tvq4";
     const e = tensor("model.embed_tokens.weight", "int8row", 130560, 2048);
     const embedding = yield embedQ8(
       span(e.u8, 130560 * 2048),
@@ -1104,16 +1406,24 @@ function prepareTarkh(blob, pack) {
           dst + "attn_" + p,
           src + "self_attn." + p + "_proj.weight",
           256,
-          2048
+          2048,
+          dense
         );
-      linear(dst + "attn_output", src + "self_attn.o_proj.weight", 2048, 4096);
+      linear(
+        dst + "attn_output",
+        src + "self_attn.o_proj.weight",
+        2048,
+        4096,
+        dense
+      );
       for (const p of ["gate", "up", "down"]) {
         const ff = i ? 512 : 8192;
         linear(
           dst + "ffn_" + p + (i ? "_shexp" : ""),
           src + "mlp." + (i ? "shared_experts." : "") + p + "_proj.weight",
           p === "down" ? 2048 : ff,
-          p === "down" ? ff : 2048
+          p === "down" ? ff : 2048,
+          dense
         );
       }
       if (!i) continue;
@@ -1158,17 +1468,31 @@ function prepareTarkh(blob, pack) {
         }
       }
     }
-    check(perms.size === 167, "permutation count");
-    for (const [perm, part] of perms) {
-      const data = yield span(perm.data, part.size).arrayBuffer();
-      const seen = new Uint8Array(part.size / 2);
-      for (const i of new Uint16Array(data)) {
-        check(i < seen.length && !seen[i], "permutation index");
-        seen[i] = 1;
-      }
+    function finishUnits(expected) {
+      return __async(this, null, function* () {
+        check(perms.size === expected, "permutation count");
+        for (const [perm, part] of perms) {
+          const data = yield span(perm.data, part.size).arrayBuffer();
+          const seen = new Uint8Array(part.size / 2);
+          for (const i of new Uint16Array(data)) {
+            check(i < seen.length && !seen[i], "permutation index");
+            seen[i] = 1;
+          }
+          if (outputPerms.has(perm)) {
+            const ids = new Uint16Array(data);
+            for (let j = 0; j < ids.length; j++) {
+              const head = ids[j] >> 7;
+              ids[j] = (head % 2 * 16 + (head >> 1)) * 128 + ids[j] % 128;
+            }
+            part.source = new Blob([ids]);
+            part.offset = 0;
+          }
+        }
+        const unitBlob = new Blob([new Float32Array(units)]);
+        for (const p of unitParts) p.source = unitBlob;
+      });
     }
-    const unitBlob = new Blob([new Float32Array(units)]);
-    for (const p of unitParts) p.source = unitBlob;
+    yield finishUnits(167);
     const tok = yield json("tokenizer.json", 32 * __pow(1024, 2));
     const files = shards(weights, metadata(tok, void 0, large));
     if (pack) {
@@ -1184,6 +1508,229 @@ function prepareTarkh(blob, pack) {
     }
     return files;
   });
+}
+function qwen4Ple(file, start, h) {
+  return __async(this, null, function* () {
+    const prefix = "model.language_model.layers.1.ple.ple_embedding.";
+    check(
+      h.format === "tarkh" && h.version === 1 && h.recipe && h.tensors,
+      "PLE header"
+    );
+    const rows = 1250028;
+    function read(s, size) {
+      check(
+        s && s.nbytes === size && Number.isSafeInteger(s.offset) && s.offset >= 0 && start + s.offset + size <= file.size,
+        "PLE span"
+      );
+      return file.slice(start + s.offset, start + s.offset + size);
+    }
+    function constants(name, n) {
+      return __async(this, null, function* () {
+        const t = h.tensors[prefix + name];
+        check(
+          (t == null ? void 0 : t.dtype) === "I64" && t.kind === "exact" && t.shape.join() === String(n),
+          name
+        );
+        const values = Array.from(
+          new BigInt64Array(yield read(t.data, n * 8).arrayBuffer()),
+          Number
+        );
+        check(
+          values.every((v) => Number.isSafeInteger(v) && v >= 0),
+          name
+        );
+        return values;
+      });
+    }
+    const multipliers = yield constants("layer_multipliers", 3);
+    const offsets = yield constants("ngram_heads_offsets", 16);
+    const sizes2 = yield constants("ngram_heads_vocab_sizes", 16);
+    check(
+      multipliers.every((x) => x > 0) && sizes2.every((x, i) => x > 0 && offsets[i] + x <= rows * 128),
+      "PLE head ranges"
+    );
+    const parts = [];
+    for (let i = 0; i < 128; i++) {
+      const t = h.tensors[prefix + "ngram_embedding.shard_" + i + ".weight"];
+      check(
+        (t == null ? void 0 : t.kind) === "tvq" && t.code === "tvq2" && t.shape.join() === rows + ",128" && t.rot_in === 1 && t.rot_out === 1 && Number.isFinite(t.unit) && t.unit > 0,
+        "PLE shard " + i
+      );
+      parts.push(
+        new Float32Array([t.unit]),
+        read(t.codebook, 32),
+        read(t.s_row, rows * 2),
+        read(t.packed, rows * 32)
+      );
+    }
+    return { blob: new Blob(parts), multipliers, offsets, sizes: sizes2 };
+  });
+}
+var qwen4Template = String.raw`{%- set effort = reasoning_effort or ('high' if enable_thinking else 'off') %}
+{{- '<|im_start|>system\nReasoning effort is set to ' + effort + '.' }}
+{%- if tools and tool_choice != 'none' %}
+  {{- '\n\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n' }}
+  {%- for tool in tools %}
+    {%- if tool_choice is not mapping or tool.function.name == tool_choice.function.name %}
+      {{- (tool | tojson(ensure_ascii=False)) + '\n' }}
+    {%- endif %}
+  {%- endfor %}
+  {{- '</tools>\n\n' }}
+  {%- if tool_choice == 'required' or tool_choice is mapping %}
+    {{- 'You must call a function. ' }}
+  {%- endif %}
+  {{- 'If you choose to call a function, use exactly this format:\n<tool_call>\n<function={function-name}>\n<parameter={parameter-name}>\n{parameter-value}\n</parameter>\n</function>\n</tool_call>' }}
+{%- endif %}
+{{- '<|im_end|>\n' }}
+{%- for m in messages %}
+  {{- '<|im_start|>' + ('system' if m.role == 'developer' else m.role) + '\n' }}
+  {%- if m.role == 'assistant' %}
+    {{- '<think>' + (m.reasoning_content or '') + '</think>' }}
+  {%- endif %}
+  {%- if m.content is string %}
+    {{- m.content }}
+  {%- elif m.content %}
+    {%- for part in m.content %}{{- part.text }}{%- endfor %}
+  {%- endif %}
+  {%- if m.role == 'assistant' and m.tool_calls %}
+    {%- for call in m.tool_calls %}
+      {{- '<tool_call>\n<function=' + call.function.name + '>\n' }}
+      {%- for name, value in call.function.arguments.items() %}
+        {{- '<parameter=' + name + '>\n' }}
+        {{- value if value is string else value | tojson(ensure_ascii=False) }}
+        {{- '\n</parameter>\n' }}
+      {%- endfor %}
+      {{- '</function>\n</tool_call>' }}
+    {%- endfor %}
+  {%- endif %}
+  {%- if m.role == 'tool' %}{{- '\n' }}{%- endif %}
+  {{- '<|im_end|>\n' }}
+{%- endfor %}
+{%- if add_generation_prompt %}
+  {{- '<|im_start|>assistant\n<think>' }}
+  {%- if effort == 'off' %}{{- '</think>' }}{%- endif %}
+{%- endif %}`;
+function qwen4Metadata(ranks, added, ple, topK) {
+  const { w, key, str, uint, flag, array, finish } = metadataWriter();
+  const pre = "qwen4exp.";
+  str("general.architecture", "qwen4exp");
+  str("general.name", "Qwen4-35B-A3B-Tarkh-v2-M");
+  uint("general.file_type", formats.tvq2[0]);
+  str("general.type", "model");
+  for (const [k, v] of Object.entries({
+    block_count: 40,
+    context_length: 1048576,
+    embedding_length: 2048,
+    embedding_length_per_layer_input: 128,
+    feed_forward_length: 512,
+    "attention.head_count": 16,
+    "attention.head_count_kv": 2,
+    "attention.key_length": 256,
+    "attention.value_length": 256,
+    "attention.indexer.head_count": 4,
+    "attention.indexer.key_length": 128,
+    "attention.indexer.top_k": topK,
+    "rope.dimension_count": 64,
+    expert_count: 256,
+    expert_used_count: 8,
+    expert_feed_forward_length: 512,
+    expert_shared_count: 1,
+    expert_shared_feed_forward_length: 512,
+    "ssm.conv_kernel": 4,
+    "ssm.inner_size": 4096,
+    "ssm.state_size": 128,
+    "ssm.time_step_rank": 32,
+    "ssm.group_count": 16,
+    "hyper_connection.count": 4,
+    "hyper_connection.low_rank": 256,
+    "ple.ngram_size": 3,
+    "ple.heads_per_ngram": 8,
+    "ple.conv_kernel": 4,
+    "ple.eos_token_id": 248044,
+    "ple.image_token_id": 248056,
+    vocab_size: 248320
+  }))
+    uint(pre + k, v);
+  for (const [k, v] of Object.entries({
+    "attention.layer_norm_rms_epsilon": 1e-6,
+    "rope.freq_base": 1e7
+  })) {
+    key(pre + k, 6 /* FLOAT32 */);
+    w.bytes(new Uint8Array(new Float32Array([v]).buffer));
+  }
+  for (const [k, values] of Object.entries({
+    "rope.dimension_sections": [11, 11, 10, 0],
+    "ple.layers": [1],
+    "attention.compress_ratios": Array.from(
+      { length: 40 },
+      (_, i) => i % 4 === 3 ? 4 : 0
+    )
+  })) {
+    array(pre + k, 4 /* UINT32 */, values.length);
+    for (const v of values) w.u32(v);
+  }
+  for (const [k, values] of Object.entries({
+    layer_multipliers: ple.multipliers,
+    head_offsets: ple.offsets,
+    head_vocab_sizes: ple.sizes
+  })) {
+    array(pre + "ple." + k, 10 /* UINT64 */, values.length);
+    for (const v of values) w.u64(v);
+  }
+  str("tokenizer.ggml.model", "gpt2");
+  str("tokenizer.ggml.pre", "qwen4");
+  uint("tokenizer.ggml.bos_token_id", 248044);
+  uint("tokenizer.ggml.eos_token_id", 248046);
+  uint("tokenizer.ggml.padding_token_id", 248044);
+  flag("tokenizer.ggml.add_bos_token", false);
+  flag("tokenizer.ggml.add_eos_token", false);
+  const tokens = Array.from({ length: 248320 }, (_, i) => "[PAD" + i + "]");
+  const types = new Int32Array(tokens.length).fill(5);
+  let extra = 256;
+  const bytes = Array.from(
+    { length: 256 },
+    (_, i) => String.fromCharCode(
+      i < 33 || i >= 127 && i < 161 || i === 173 ? extra++ : i
+    )
+  );
+  const seen = /* @__PURE__ */ new Set();
+  const merges = [];
+  const lines = ranks.trimEnd().split(/\r?\n/);
+  check(lines.length === 248044, "Qwen4 ranks");
+  for (let i = 0; i < lines.length; i++) {
+    const [raw, rank] = lines[i].split(" ");
+    check(Number(rank) === i && raw.length <= 1024, "Qwen4 rank");
+    const token = Array.from(atob(raw), (c) => bytes[c.charCodeAt(0)]).join("");
+    check(token.length > 0 && !seen.has(token), "Qwen4 token");
+    tokens[i] = token;
+    types[i] = 1;
+    for (let j = 1; j < token.length; j++) {
+      const left = token.slice(0, j), right = token.slice(j);
+      if (seen.has(left) && seen.has(right)) merges.push(left + " " + right);
+    }
+    seen.add(token);
+  }
+  for (const [id, t] of Object.entries(added)) {
+    const i = Number(id);
+    check(
+      Number.isInteger(i) && i >= lines.length && i < tokens.length && typeof t.content === "string",
+      "Qwen4 special token"
+    );
+    tokens[i] = t.content;
+    types[i] = t.special ? 3 : 4;
+  }
+  check(
+    tokens[248044] === "<|endoftext|>" && tokens[248045] === "<|im_start|>" && tokens[248046] === "<|im_end|>" && tokens[248056] === "<|image_pad|>",
+    "Qwen4 vocabulary"
+  );
+  array("tokenizer.ggml.tokens", 8 /* STRING */, tokens.length);
+  for (const token of tokens) w.str(token);
+  array("tokenizer.ggml.token_type", 5 /* INT32 */, types.length);
+  w.bytes(new Uint8Array(types.buffer));
+  array("tokenizer.ggml.merges", 8 /* STRING */, merges.length);
+  for (const pair of merges) w.str(pair);
+  str("tokenizer.chat_template", qwen4Template);
+  return finish();
 }
 
 // src/glue/messages.ts
@@ -2680,6 +3227,7 @@ var classifyGguf = (blob) => __async(void 0, null, function* () {
   }
   if (info.arch === "clip") return { role: "mmproj" };
   if (info.type === "adapter") return { role: "lora" };
+  if (info.arch === "dory2") return { role: "model", dory2: true };
   if (info.arch === "dflash") {
     const recurrent = info.tensorNames.includes("rec_norm.weight") && info.tensorNames.includes("draft_embd.weight");
     return {
@@ -2706,6 +3254,7 @@ var classifyGguf = (blob) => __async(void 0, null, function* () {
 });
 var prepareBlobs = (_0, _1, ..._2) => __async(void 0, [_0, _1, ..._2], function* (blobsInp, draftInp, lorasInp = []) {
   const blobs = [];
+  let dory2 = false;
   let blobMmproj = null;
   let draft = null;
   const blobLoras = [...lorasInp];
@@ -2733,6 +3282,7 @@ var prepareBlobs = (_0, _1, ..._2) => __async(void 0, [_0, _1, ..._2], function*
     } else if (r.neutrino) {
       blobs.push(...yield neutrinoShards(blob));
     } else {
+      if (r.dory2) dory2 = true;
       blobs.push(blob);
     }
   }
@@ -2759,6 +3309,7 @@ var prepareBlobs = (_0, _1, ..._2) => __async(void 0, [_0, _1, ..._2], function*
   }));
   return {
     llm,
+    dory2,
     mmproj,
     draft: draftShard,
     loras,
@@ -3262,7 +3813,7 @@ var ProxyToWorker = class {
     }
   }
   // rpc: channels are SharedArrayBuffer rings to the rpc workers, env is set before the wasm starts
-  moduleInit(ggufFiles, rpc) {
+  moduleInit(ggufFiles, rpc, ple, pleInRam = true) {
     return __async(this, null, function* () {
       let wasmModule;
       let moduleCode;
@@ -3299,6 +3850,7 @@ var ProxyToWorker = class {
         ],
         callbackId: this.taskId++
       });
+      if (ple) yield this.fileAdd("qwen4.ple", ple.size, ple);
       for (const file of ggufFiles) {
         yield this.fileAdd(
           file.name,
@@ -4684,6 +5236,15 @@ var WasmCompatFromCDN = {
 };
 
 // src/wllama.ts
+var DORY2_CHAT_PROFILE = Object.freeze({
+  temperature: 1,
+  top_p: 0.95,
+  top_k: 0,
+  min_p: 0,
+  repeat_penalty: 1,
+  reasoning_budget_tokens: 2048,
+  max_tokens: 4096
+});
 var LoggerWithoutDebug = __spreadProps(__spreadValues({}, console), {
   debug: () => {
   }
@@ -4863,7 +5424,7 @@ var _Wllama = class _Wllama {
     __publicField(this, "decoderStartToken", -1);
     // note: we overlay instead of using llama-server default_template_kwargs, because we cannot transfer complex data structure via GLUE
     // overlay allow mixed data type or nested structure for kwargs
-    __publicField(this, "chatTemplateKwargs", {});
+    __publicField(this, "chatDefaults", {});
     var _a, _b, _c;
     checkEnvironmentCompatible();
     if (!pathConfig) throw new WllamaError("AssetsPathConfig is required");
@@ -5085,7 +5646,7 @@ var _Wllama = class _Wllama {
    */
   loadModel(_0) {
     return __async(this, arguments, function* (ggufBlobsOrModel, params = {}) {
-      var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r;
+      var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z, _A, _B, _C;
       let blobs;
       if (ggufBlobsOrModel instanceof Model) {
         const model = ggufBlobsOrModel;
@@ -5124,12 +5685,27 @@ var _Wllama = class _Wllama {
       this.useMultiThread = supportMultiThread && nbThreads > 1;
       const loraEntries = ((_c = params.lora_adapters) != null ? _c : []).map((a) => __spreadValues({}, a));
       const loraBlobs = loraEntries.flatMap((a) => a.blob ? [a.blob] : []);
+      let qwenPle;
       let modelFiles;
       try {
-        const { files, spec } = yield prepareTarkhFiles(
+        const { files, spec, ple } = yield prepareTarkhFiles(
           blobs,
-          params.spec_draft_model
+          params.spec_draft_model,
+          params.tarkh_indexer_top_k
         );
+        qwenPle = ple;
+        if (ple) {
+          if (params.tarkh_indexer_top_k !== void 0 && ((_d = params.kv_overrides) == null ? void 0 : _d["qwen4exp.attention.indexer.top_k"]) !== void 0) {
+            throw new Error("Set the Qwen4 indexer budget only once");
+          }
+          const quantizedV = params.cache_type_v === "q8_0" || params.cache_type_v === "q4_0";
+          if (quantizedV && params.flash_attn === false)
+            throw new Error("Qwen4 quantized V cache requires Flash Attention");
+          params = __spreadValues(__spreadProps(__spreadValues({}, params), {
+            n_parallel: (_e = params.n_parallel) != null ? _e : 1,
+            n_ctx_checkpoints: (_f = params.n_ctx_checkpoints) != null ? _f : 0
+          }), quantizedV && { flash_attn: true });
+        }
         if (spec) {
           if (params.spec_type != null && params.spec_type !== spec) {
             throw new Error("Tarkh draft requires " + spec);
@@ -5137,17 +5713,34 @@ var _Wllama = class _Wllama {
           const dspark = spec === "draft-dspark";
           params = __spreadProps(__spreadValues({}, params), {
             spec_type: spec,
-            spec_draft_n_max: (_e = params.spec_draft_n_max) != null ? _e : Math.max(dspark ? 2 : 1, (_d = params.spec_draft_n_min) != null ? _d : 0)
+            spec_draft_n_max: (_h = params.spec_draft_n_max) != null ? _h : Math.max(dspark ? 2 : 1, (_g = params.spec_draft_n_min) != null ? _g : 0)
           });
-          if (dspark) (_f = params.spec_draft_p_min) != null ? _f : params.spec_draft_p_min = 0.4;
-          if (params.n_gpu_layers === 0) (_g = params.spec_draft_ngl) != null ? _g : params.spec_draft_ngl = 0;
+          if (dspark) (_i = params.spec_draft_p_min) != null ? _i : params.spec_draft_p_min = 0.4;
+          if (params.n_gpu_layers === 0) (_j = params.spec_draft_ngl) != null ? _j : params.spec_draft_ngl = 0;
         }
         modelFiles = yield prepareBlobs(
           files,
           !spec && params.spec_draft_model instanceof Blob ? params.spec_draft_model : void 0,
           loraBlobs
         );
-        if (((_h = modelFiles.draft) == null ? void 0 : _h.spec_type) === "draft-dspark") {
+        if (qwenPle && modelFiles.mmproj) {
+          (_k = params.n_ctx) != null ? _k : params.n_ctx = 4096;
+          (_l = params.mmproj_offload) != null ? _l : params.mmproj_offload = params.n_gpu_layers !== 0;
+        }
+        if (modelFiles.dory2 && (params.n_gpu_layers === 0 || !isSupportWebGPU())) {
+          params = __spreadProps(__spreadValues({}, params), {
+            n_parallel: (_m = params.n_parallel) != null ? _m : 1,
+            n_ctx_checkpoints: (_n = params.n_ctx_checkpoints) != null ? _n : 0
+          });
+        }
+        if (qwenPle && modelFiles.draft) {
+          if (params.spec_type && !["draft-dflash", "draft-dflash2"].includes(params.spec_type)) {
+            throw new Error("Qwen4 M requires draft-dflash2");
+          }
+          params.spec_type = "draft-dflash2";
+          (_p = params.spec_draft_ngl) != null ? _p : params.spec_draft_ngl = (_o = params.n_gpu_layers) != null ? _o : -1;
+        }
+        if (((_q = modelFiles.draft) == null ? void 0 : _q.spec_type) === "draft-dspark") {
           if (params.spec_draft_p_min) {
             throw new Error("Neutrino 2 draft requires spec_draft_p_min = 0");
           }
@@ -5187,10 +5780,10 @@ var _Wllama = class _Wllama {
         workerResources,
         this.useMultiThread ? nbThreads : 0,
         // 0 means disable pthread
-        (_i = this.config.suppressNativeLog) != null ? _i : false,
+        (_r = this.config.suppressNativeLog) != null ? _r : false,
         this.logger()
       );
-      let logLevel = (_j = params.log_level) != null ? _j : 2 /* INFO */;
+      let logLevel = (_s = params.log_level) != null ? _s : 2 /* INFO */;
       if (this.config.suppressNativeLog) {
         logLevel = 9999;
       }
@@ -5211,7 +5804,12 @@ var _Wllama = class _Wllama {
           workerResources,
           ownRpcWorkers
         );
-        yield proxy.moduleInit(modelFiles.all, rpc);
+        yield proxy.moduleInit(
+          modelFiles.all,
+          rpc,
+          qwenPle,
+          params.tarkh_ple_in_ram
+        );
         this.logger().debug("Calling wllamaStart...");
         const startResult = yield proxy.wllamaStart();
         if (!startResult.success) {
@@ -5227,13 +5825,13 @@ var _Wllama = class _Wllama {
           // model files are read from JS, there is no file to mmap; refer to README-dev.md for more details
           use_mmap: false,
           use_mlock: false,
-          n_gpu_layers: (_k = params.n_gpu_layers) != null ? _k : 99999,
-          token_embd_on_gpu: (_l = params.token_embd_on_gpu) != null ? _l : true,
+          n_gpu_layers: (_t = params.n_gpu_layers) != null ? _t : 99999,
+          token_embd_on_gpu: (_u = params.token_embd_on_gpu) != null ? _u : true,
           moe_cpu: params.moe_cpu,
           moe_disk: params.moe_disk,
           moe_cache_mib: params.moe_cache_mib,
           rpc_mem_max: rpcMemMax,
-          n_ctx: (_m = params.n_ctx) != null ? _m : 1024,
+          n_ctx: (_v = params.n_ctx) != null ? _v : modelFiles.dory2 ? 5120 : 1024,
           n_threads: this.useMultiThread ? nbThreads : 1,
           n_ctx_auto: false,
           // not supported for now
@@ -5257,8 +5855,8 @@ var _Wllama = class _Wllama {
           cache_type_k: params.cache_type_k,
           cache_type_v: params.cache_type_v,
           // with unified KV, all sequences share one n_ctx cache, so each request can still use the full context
-          n_parallel: (_n = params.n_parallel) != null ? _n : 4,
-          kv_unified: (_o = params.kv_unified) != null ? _o : true,
+          n_parallel: (_w = params.n_parallel) != null ? _w : 4,
+          kv_unified: (_x = params.kv_unified) != null ? _x : true,
           flash_attn: params.flash_attn,
           swa_full: params.swa_full,
           chat_template: params.chat_template,
@@ -5287,7 +5885,7 @@ var _Wllama = class _Wllama {
           spec_draft_p_min: params.spec_draft_p_min,
           spec_draft_threads: params.spec_draft_threads,
           spec_draft_threads_batch: params.spec_draft_threads_batch,
-          spec_type: (_q = params.spec_type) != null ? _q : (_p = modelFiles.draft) == null ? void 0 : _p.spec_type,
+          spec_type: (_z = params.spec_type) != null ? _z : (_y = modelFiles.draft) == null ? void 0 : _y.spec_type,
           spec_ngram_simple_size_n: params.spec_ngram_simple_size_n,
           spec_ngram_simple_size_m: params.spec_ngram_simple_size_m,
           spec_ngram_simple_min_hits: params.spec_ngram_simple_min_hits,
@@ -5356,8 +5954,22 @@ var _Wllama = class _Wllama {
       this.chatTemplate = loadedCtxInfo.metadata["tokenizer.chat_template"];
       this.loadedContextInfo = loadedCtxInfo;
       this.eogTokens = new Set(loadedCtxInfo.list_tokens_eog);
-      this.mediaMarker = loadedCtxInfo.media_marker;
-      this.chatTemplateKwargs = (_r = params.default_template_kwargs) != null ? _r : {};
+      this.mediaMarker = qwenPle && !modelFiles.mmproj ? void 0 : loadedCtxInfo.media_marker;
+      this.chatDefaults = {};
+      if (modelFiles.dory2) {
+        this.chatDefaults = __spreadProps(__spreadValues({}, DORY2_CHAT_PROFILE), {
+          reasoning_budget_tokens: (_A = params.reasoning_budget_tokens) != null ? _A : DORY2_CHAT_PROFILE.reasoning_budget_tokens,
+          chat_template_kwargs: __spreadValues({
+            enable_thinking: (_B = params.reasoning) != null ? _B : true
+          }, params.default_template_kwargs)
+        });
+      } else if (qwenPle) {
+        this.chatDefaults.chat_template_kwargs = __spreadValues({
+          enable_thinking: (_C = params.reasoning) != null ? _C : false
+        }, params.default_template_kwargs);
+      } else if (params.default_template_kwargs) {
+        this.chatDefaults.chat_template_kwargs = params.default_template_kwargs;
+      }
       this.logger().debug({ loadedCtxInfo });
     });
   }
@@ -5558,10 +6170,10 @@ var _Wllama = class _Wllama {
   createChatCompletion(options) {
     return __async(this, null, function* () {
       var _a;
-      const tarkhChoice = this.chatTemplate === tarkhChatTemplate && options.tool_choice;
-      if (tarkhChoice || Object.keys(this.chatTemplateKwargs).length > 0) {
-        options = __spreadProps(__spreadValues({}, options), {
-          chat_template_kwargs: __spreadValues(__spreadValues(__spreadValues({}, this.chatTemplateKwargs), (_a = options.chat_template_kwargs) != null ? _a : {}), tarkhChoice && { tool_choice: tarkhChoice })
+      const tarkhChoice = (this.chatTemplate === tarkhChatTemplate || this.chatTemplate === qwen4Template) && options.tool_choice;
+      if (tarkhChoice || this.chatDefaults.chat_template_kwargs) {
+        options = __spreadProps(__spreadValues(__spreadValues({}, this.chatDefaults), options), {
+          chat_template_kwargs: __spreadValues(__spreadValues(__spreadValues({}, this.chatDefaults.chat_template_kwargs), (_a = options.chat_template_kwargs) != null ? _a : {}), tarkhChoice && { tool_choice: tarkhChoice })
         });
       }
       if (options.stream && options.onData) {
@@ -5928,7 +6540,10 @@ var _Wllama = class _Wllama {
         return c;
       }
       if (!this.mediaMarker) {
-        throw new WllamaError("Media marker is undefined", "inference_error");
+        throw new WllamaError(
+          this.chatTemplate === qwen4Template ? "Load the Qwen4 vision projector (mmproj GGUF) with the model and PLE file to use images" : "Media marker is undefined",
+          "inference_error"
+        );
       }
       files.push(c.data);
       return { type: "text", text: this.mediaMarker };
@@ -6395,6 +7010,7 @@ var videoToMessageContent = (_0, ..._1) => __async(void 0, [_0, ..._1], function
 });
 export {
   CacheManager,
+  DORY2_CHAT_PROFILE,
   DOWNLOAD_CONFIG,
   LogLevel,
   LoggerWithoutDebug,
