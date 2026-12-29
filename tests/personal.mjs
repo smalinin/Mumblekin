@@ -280,9 +280,9 @@ try {
   assert.equal(await p.isChecked("#transferSections [value=memory]"), false);
   await p.check("#transferSections [value=memory]");
   await p.selectOption("#transferMode", "replace");
-  p.once("dialog", (d) => d.accept());
   const backup = p.waitForEvent("download");
   await p.click("#transferApply");
+  await p.click("#confirmationAccept");
   assert.equal(
     JSON.parse(await readFile(await (await backup).path())).sections.memory[0].text,
     "I prefer coffee",

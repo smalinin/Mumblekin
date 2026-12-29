@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
+import { ask } from "./components/confirmation.js";
+import { attachHowTo } from "./components/howto.js";
 import { scheduler } from "./components/scheduler.js";
 import { mcpSettings } from "./components/mcp.js";
 import { readServers } from "./lib/tools/mcp.js";
@@ -459,8 +461,18 @@ async function loadSavedModel() {
   }
 }
 
+function confirmSend(replay, warnings) {
+  return ask({
+    title: replay
+      ? tr("Resend message?", "Отправить сообщение повторно?")
+      : tr("Send chat history?", "Отправить историю чата?"),
+    details: warnings,
+    action: replay ? tr("Resend", "Повторить") : tr("Send", "Отправить"),
+  });
+}
+
 async function send(replay) {
-  if (controller) return;
+  if (controller || $("confirmation").open) return;
   if (photos.loading) return status(tr("Preparing images…", "Подготовка изображений…"));
   const images = replay ? replay.entry.images || [] : photos.items.slice();
   const prompt = replay
@@ -604,40 +616,26 @@ async function send(replay) {
     status(tr("No history to compress", "Нет истории для сжатия"));
     return;
   }
-  if (
-    !direct &&
-    session.base &&
-    session.base !== cfg.base &&
-    !confirm(
-      tr("Send this chat history to the new endpoint? ", "Отправить историю этого чата на новый сервер? ") +
-        cfg.base,
-    )
-  )
-    return;
-  if (
-    replay &&
-    replay.entry.sources?.length &&
-    !confirm(
-      tr(
-        "Retry with the current memory but without attached tabs and skills?",
-        "Повторить с текущей памятью без приложенных вкладок и навыков?",
-      ),
-    )
-  )
-    return;
   const index = replay ? session.entries.indexOf(replay.entry) : -1;
-  if (
-    replay &&
-    (index < 0 ||
-      (index < session.entries.length - 1 &&
-        !confirm(
-          tr(
-            "Resend and delete all later messages and results in this chat?",
-            "Отправить заново и удалить все последующие сообщения и результаты в этом чате?",
-          ),
-        )))
-  )
-    return;
+  if (replay && index < 0) return;
+  const warnings = [];
+  if (!direct && session.base && session.base !== cfg.base)
+    warnings.push(tr("Chat history will be sent to a new server · ", "История чата будет отправлена на новый сервер · ") + cfg.base);
+  if (replay?.entry.sources?.length)
+    warnings.push(tr(
+      "This request will use current memory without the previously attached tabs and skills.",
+      "Запрос будет отправлен с текущей памятью, без ранее прикреплённых вкладок и навыков.",
+    ));
+  if (replay && index < session.entries.length - 1)
+    warnings.push(tr(
+      "All messages and tool results after this request will be deleted from the chat.",
+      "Все сообщения и результаты вызовов инструментов после этого запроса будут удалены из чата.",
+    ));
+  if (warnings.length) {
+    const original = session;
+    if (!(await confirmSend(replay, warnings))) return;
+    if (controller || session !== original || (replay && session.entries[index] !== replay.entry)) return;
+  }
   function replaceTail() {
     if (!replay) return;
     if (
@@ -791,16 +789,12 @@ async function send(replay) {
         reply = null;
       },
       extend: (limit, next) =>
-        confirm(
-          tr(
-            "Tool call limit reached. Increase for this request only?",
-            "Достигнут лимит вызовов. Увеличить только для этого запроса?",
-          ) +
-            " " +
-            limit +
-            " → " +
-            next,
-        ),
+        ask({
+          title: tr("Tool call limit reached", "Достигнут лимит вызовов"),
+          details: [tr("Increase for this request only?", "Увеличить только для этого запроса?"), limit + " → " + next],
+          action: tr("Increase", "Увеличить"),
+          cancel: tr("Stop", "Остановить"),
+        }),
       cfg,
       session,
       tab,
@@ -869,13 +863,16 @@ async function send(replay) {
   }
 }
 $("send").onclick = () => (controller ? controller.abort() : send());
-function select(next) {
-  if (
-    session.temporary &&
-    session.entries.length &&
-    !confirm(tr("Discard temporary chat?", "Закрыть временный чат без сохранения?"))
-  )
-    return;
+async function select(next) {
+  if (session.temporary && session.entries.length) {
+    const discard = await ask({
+      title: tr("Discard temporary chat?", "Закрыть временный чат?"),
+      details: [tr("This conversation will not be saved.", "Переписка не сохранится.")],
+      action: tr("Discard", "Закрыть без сохранения"),
+      danger: true,
+    });
+    if (!discard) return;
+  }
   clearGrants();
   session = next;
   references.clear();
@@ -952,7 +949,11 @@ async function history() {
     row.append(
       open,
       button("pencil", tr("Rename", "Переименовать"), async () => {
-        const title = prompt(tr("Chat title", "Название чата"), item.title)?.trim();
+        const title = await ask({
+          title: tr("Chat title", "Название чата"),
+          initial: item.title ?? "",
+          action: tr("Save", "Сохранить"),
+        });
         if (title) {
           item.title = title;
           if (item.id === session.id) session.title = title;
@@ -1033,5 +1034,6 @@ settingsTransfer(cfg, () => {
   applySettings();
   status(tr("Settings imported", "Настройки импортированы"));
 });
+attachHowTo();
 watchMarkdownWidth(chat);
 render();

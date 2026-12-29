@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+import { ask } from "./confirmation.js";
 import { pageTools } from "../lib/browser/automation.js";
 import { bindTab } from "../lib/browser/tab.js";
 import { $, el, button, approve } from "./ui.js";
@@ -136,8 +137,13 @@ export function customEditor(cfg, web, changed) {
         button("copy", tr("Duplicate", "Дублировать"), () =>
           open({ ...tool, name: tool.name.slice(0, 43) + "_copy" }),
         ),
-        button("trash-2", tr("Delete", "Удалить"), () => {
-          if (confirm(tr("Delete tool ", "Удалить инструмент ") + tool.name + "?"))
+        button("trash-2", tr("Delete", "Удалить"), async () => {
+          if (await ask({
+            title: tr("Delete tool?", "Удалить инструмент?"),
+            details: [tool.name],
+            action: tr("Delete", "Удалить"),
+            danger: true,
+          }))
             update(() => deleteTool(tool.id));
         }),
       ];

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+import { ask } from "./confirmation.js";
 import { routingModes } from "../lib/ai/tool-router.js";
 import { credentialFor } from "../lib/browser/credentials.js";
 import { $, el } from "./ui.js";
@@ -128,17 +129,15 @@ export function settingsTransfer(cfg, applied) {
     }
     const replace = $("transferMode").value === "replace";
     const picked = settingsFile(incoming, keys).sections;
-    if (
-      !confirm(
-        tr(
-          "Apply selected sections? A backup will be downloaded first.",
-          "Применить выбранные разделы? Сначала будет скачана резервная копия.",
-        ) +
-          "\n" +
-          keys.map((k) => tr(...labels[k])).join(", "),
-      )
-    )
-      return;
+    const apply = await ask({
+      title: tr("Apply selected sections?", "Применить выбранные разделы?"),
+      details: [
+        keys.map((k) => tr(...labels[k])).join(", "),
+        tr("A backup will be downloaded first.", "Сначала будет скачана резервная копия."),
+      ],
+      action: tr("Apply", "Применить"),
+    });
+    if (!apply) return;
     controller = new AbortController();
     const controls = dialog.querySelectorAll("button,input,select");
     controls.forEach((n) => (n.disabled = true));

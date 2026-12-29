@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
+import { ask } from "./confirmation.js";
+import { helpNames } from "../lib/tools/help.js";
 import { routerMode, routingModes } from "../lib/ai/tool-router.js";
 import { roles, roleId, roleOverrides } from "../lib/ai/roles.js";
 import { credentialFor, saveCredential } from "../lib/browser/credentials.js";
@@ -73,6 +75,8 @@ export async function readSettings() {
   };
   if (config && !Object.hasOwn(config, "jsNetwork") && !settings.enabled.includes("run_javascript"))
     settings.enabled = [...settings.enabled, "run_javascript"];
+  if (config && !config.helpToolsVersion && settings.enabled.length)
+    settings.enabled = [...new Set([...settings.enabled, ...helpNames])];
   if (config && !config.jsToolsVersion && settings.enabled.includes("run_javascript")) {
     settings.enabled = [...new Set([...settings.enabled, "read_js_howto", "draft_js_tool"])];
   }
@@ -217,8 +221,13 @@ export function settings(cfg, onSave) {
   }
   forget.onclick = async () => {
     const base = modelURL(fields.base.value);
-    if (!confirm(tr("Delete the saved API key for ", "Удалить сохранённый API-ключ для ") + base + "?"))
-      return;
+    const remove = await ask({
+      title: tr("Delete saved API key?", "Удалить сохранённый API-ключ?"),
+      details: [base],
+      action: tr("Delete", "Удалить"),
+      danger: true,
+    });
+    if (!remove) return;
     const current = lookup;
     try {
       await saveCredential(base, "", false);
@@ -380,6 +389,7 @@ export function settings(cfg, onSave) {
         role: cfg.role,
         rolePrompts: roleOverrides(prompts),
         jsToolsVersion: 1,
+        helpToolsVersion: 1,
         sendKey: fields.sendKey.value,
         imageModes: modes,
         pageConsent: $("pageConsent").value,
