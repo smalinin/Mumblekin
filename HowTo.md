@@ -78,6 +78,12 @@ Each role can use only tools enabled in Settings. Hover over the tool counter to
 
 In the roles section of Settings, choose a role, edit its instructions and save. **Reset role prompt** restores that role’s original text. Editing a prompt cannot grant additional tools. To transfer the active role and its settings, include roles, prompts and tools in the export.
 
+### Model request statistics
+
+The footer shows the last call for WebGPU, local servers and cloud APIs. Hover over **cache** for all steps of the latest request, including compression. Each step reports cached and total input tokens, reuse percentage, new input and output tokens, prompt processing time (pp), generation time (tg) and request duration. Totals cover model calls only, excluding tool execution and approval waits.
+
+Footer speeds are tokens per second. **≈** marks an effective rate based on output tokens and the whole request duration, including network latency and input processing. A dash means unavailable data. 0% means the engine reported no cache hits. Some APIs send statistics only at the end of the stream.
+
 ### Tool Router
 
 Click the mode next to the tool counter or open the tool routing section in Settings. Routing works with local servers, cloud providers and WebGPU. The extension first checks role restrictions, enabled tools and image support. The router then chooses which tool definitions to send to the model.
@@ -85,6 +91,7 @@ Click the mode next to the tool counter or open the tool routing section in Sett
 | Mode | How tools become available |
 | --- | --- |
 | **Hybrid** (default) | Local rules select groups from the prompt. The model can request more with `load_tools`. |
+| **Hybrid Cache** | Experimental. Keeps the base function list fixed, sends extra schemas in chat and invokes them through `call_tool`. |
 | **Tool Search** | The model calls `search_tools` with a query. Local search matches names, descriptions and keywords, adding up to four tools per call. |
 | **Groups** | The model requests one or more groups with `load_tools`. |
 | **Automatic** | Local rules match English and Russian text and exact tool names. If a tool is missing, clarify the prompt or switch to Hybrid. |
@@ -96,6 +103,12 @@ The base tools are `read_current_tab`, `web_search` and `web_fetch`. Disabled to
 Groups cover navigation (`navigation`), pages and frames (`inspection`), forms (`forms`), editors (`editors`), Smart-Lab (`smartlab`), the sandbox (`javascript`), tool creation (`development`) and user tools (`custom`). Forms and editors include inspection, and development includes the sandbox, subject to permissions.
 
 In Hybrid mode, “Open the website and fill in the form” selects navigation, inspection and forms immediately. Dynamic loading adds definitions on the next model turn. Each routing call counts toward the tool limit. Actions still require approval. Local selection costs no calls and uses no additional model.
+
+To try **Hybrid Cache**, click the mode beside the tool counter, select **Hybrid Cache** and save. In the Agent role, ask “List open tabs”, then “Which of these tabs belong to the same site?” Enable group retention to reuse schemas between requests. Local selection appends schemas to the model’s copy of your prompt. When more tools are needed, `load_tools` returns new schemas. Calls via `call_tool` use the selected tool’s normal argument and permission checks. The counter includes loaded tools and both helpers. Hover over the counter to see separate counts for native functions and schemas in the conversation.
+
+In **Hybrid Cache**, “Keep selected tools in this chat” also retains recent text calls and results in panel memory. Later requests send them back to the same model. This can improve prefix reuse and follow-up answers about a page, but may increase billed input tokens. This extra history stays out of stored chats and exports. It uses up to roughly a quarter of the context, capped at 1 MiB. Older batches are dropped as a unit when space runs low. Use `/tools reset` to clear it. Switching chats, saving settings, compressing history or reloading the panel also clears it.
+
+After compression, missing schemas are restored. Use `/tools reset` to clear the selection. Compare `cache` using the same model and prompts in separate fresh chats. Gains depend on the engine and chat template. If the model struggles with `call_tool` arguments, switch back to Hybrid.
 
 The counter shows the number of tools sent and the catalog total, including the routing helper when present. Hover to see names and active groups. The routing display setting controls whether collapsed loading events appear in chat.
 
@@ -127,7 +140,7 @@ New and replaced JS tools arrive disabled with network and page access off. The 
 | Model | Automatic KV format |
 | --- | --- |
 | MiniCPM5 Q4_K_M and IQ3_XS | Q8_0 |
-| Tarkh v2 and v2-L | Q8_0 |
+| MiniCPM5-15B (Tarkh-v2) and MiniCPM5-15B (Tarkh-v2-L) | Q8_0 |
 | Gemma 4 E2B and E4B | FP16 |
 | Neutrino 2 | Q8_0 |
 | Nanbeige4.3 Q6_K | Q4_0 |

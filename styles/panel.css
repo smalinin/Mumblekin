@@ -137,6 +137,11 @@ button {
   cursor: pointer;
   background: var(--panel);
 }
+#github {
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+#github,
 button:has(svg) {
   display: grid;
   place-items: center;
@@ -148,6 +153,7 @@ button:has(svg) {
   padding: 0;
   color: var(--dim);
 }
+#github:is(:hover, :focus-visible),
 button:hover:not(:disabled),
 button:focus-visible {
   background: var(--hover);
@@ -561,6 +567,10 @@ small {
 #confirmation .buttons,
 #permission .buttons {
   flex-wrap: wrap;
+}
+#options {
+  width: 75vw;
+  min-width: min(94vw, 480px);
 }
 #options[open],
 #config {
@@ -1428,7 +1438,7 @@ footer:has(#pastedText:not(:empty)) #input {
   color: var(--dim);
   font-weight: normal;
 }
-@media (max-width: 380px) {
+@media (max-width: 420px) {
   body > header {
     gap: 1px;
     padding-inline: 5px;

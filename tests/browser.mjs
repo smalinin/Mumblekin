@@ -97,7 +97,7 @@ const server = createServer(async (req, res) => {
       JSON.stringify({ choices: [{ delta: { reasoning_content: "test thought <img>" } }] }) +
       "\n\ndata: " +
       JSON.stringify({ choices: [{ delta: { content: "**Done**" }, finish_reason: "stop" }] }) +
-      '\n\ndata: {"choices":[],"usage":{"prompt_tokens":1200,"completion_tokens":34,"total_tokens":1234}}' +
+      '\n\ndata: {"choices":[],"usage":{"prompt_tokens":1200,"prompt_tokens_details":{"cached_tokens":600},"completion_tokens":34,"total_tokens":1234}}' +
       "\n\ndata: [DONE]\n\n",
   );
 });
@@ -214,7 +214,15 @@ try {
   assert.equal(await panel.innerText("#routerBadge"), "Гибридный");
   await panel.click("#routerBadge");
   assert.equal(await panel.inputValue("#routerMode"), "hybrid");
-  assert.equal(await panel.locator("#routerMode option").count(), 6);
+  assert.equal(await panel.locator("#routerMode option").count(), 7);
+  await panel.selectOption("#routerMode", "hybridCache");
+  await panel.click("#config .primary");
+  await panel.waitForFunction(() => document.querySelector("#enabled").title.includes("call_tool"));
+  await panel.reload();
+  await panel.waitForSelector(".welcome");
+  assert.equal(await panel.innerText("#routerBadge"), "Hybrid Cache");
+  await panel.click("#routerBadge");
+  assert.equal(await panel.inputValue("#routerMode"), "hybridCache");
   await panel.selectOption("#routerMode", "search");
   await panel.click("#config .primary");
   await panel.waitForFunction(() => document.querySelector("#enabled").title.includes("search_tools"));
@@ -1064,6 +1072,9 @@ try {
   assert.equal(await thoughtCard.locator("div").textContent(), "test thought <img>");
   assert.equal(await thoughtCard.locator("img").count(), 0);
   assert.equal(received.length, 5);
+  assert.equal(await panel.innerText("#cacheRate"), "cache 50%");
+  assert.match(await panel.innerText("#tgSpeed"), /≈/);
+  assert.match(await panel.getAttribute("#cacheRate", "title"), /(?:Step|Шаг) 5/);
   assert.equal(received[0].messages.at(-1).content, "Review [" + excerpt + "]");
   assert.equal(await panel.locator(".paste-card").count(), 0);
   assert.equal(received[0].tools.length, 9);
@@ -1245,6 +1256,11 @@ try {
   await panel.selectOption("[name=provider]", "browser");
   assert.ok(await panel.isHidden("#tgSpeed"));
   assert.equal(await panel.locator("#gpuModel option").count(), 8);
+  for (const suffix of ["", "-L"]) {
+    const id = "MiniCPM5-15B-A2.5B-Tarkh-v2" + suffix;
+    const label = await panel.locator('#gpuModel option[value="' + id + '"]').textContent();
+    assert.ok(label.includes("MiniCPM5-15B (Tarkh-v2" + suffix + ")"));
+  }
   assert.equal(await panel.isVisible("#server"), false);
   assert.match(await panel.innerText("#gpuSize"), /VRAM/);
   assert.equal(await panel.inputValue("#gpuContext"), "64");
@@ -1380,7 +1396,8 @@ try {
   assert.match(details, /KV cache · Q8_0/);
   assert.equal(await panel.innerText("#ppSpeed"), "pp 20.0 t/s");
   assert.equal(await panel.innerText("#cacheRate"), "cache 92%");
-  assert.match(await panel.getAttribute("#cacheRate", "title"), /920 \/ 1000/);
+  assert.match(await panel.getAttribute("#cacheRate", "title"), /Step 1[\s\S]*Step 2/);
+  assert.match(await panel.getAttribute("#cacheRate", "title"), /920 \/ 1,000/);
   assert.equal(await panel.innerText(".assistant strong"), "Browser answer");
   assert.equal(received.length, 12);
   assert.deepEqual(
