@@ -1528,8 +1528,6 @@ test("WebGPU preserves reasoning only within the selected scope and model", asyn
   const model = "Qwen4-35B-A3B-Tarkh-v2-M";
   assert.equal(browserProfile(model).miniPreserve, "tools");
   assert.equal(browserProfile(miniId).miniPreserve, "tools");
-  for (const suffix of ["", "-L"])
-    assert.equal(browserProfile("MiniCPM5-15B-A2.5B-Tarkh-v2" + suffix).miniPreserve, "off");
   for (const miniPreserve of ["off", "full"])
     assert.equal(browserProfile(miniId, { miniPreserve }).miniPreserve, miniPreserve);
   assert.equal(browserProfile(model, { miniPreserve: "invalid" }).miniPreserve, "tools");
@@ -1547,6 +1545,13 @@ test("WebGPU preserves reasoning only within the selected scope and model", asyn
   ];
   const run = (mode, thinking = true) => miniRequest({ messages }, model, false, thinking, undefined, mode);
   const fields = request => request.messages.map(m => m.reasoning_content ?? "");
+  for (const suffix of ["", "-L"]) {
+    const id = "MiniCPM5-15B-A2.5B-Tarkh-v2" + suffix;
+    assert.equal(browserProfile(id).miniPreserve, "tools");
+    const request = miniRequest({ messages }, id, false, true);
+    assert.equal(request.chat_template_kwargs.preserve_thinking, true);
+    assert.deepEqual(fields(request), ["", "", "current", ""]);
+  }
   assert.deepEqual(fields(run()), ["", "", "current", ""]);
   assert.equal(run().chat_template_kwargs.preserve_thinking, true);
   const screenshot = { role: "user", content: [{ type: "image_url", image_url: { url: "data:image/png;base64,YQ==" } }] };
