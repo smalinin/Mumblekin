@@ -283,6 +283,10 @@ function showStats(stats, liveStats = false) {
     ? tr("Output tokens divided by total request time, including latency and prompt processing",
         "Выходные токены за всё время запроса, включая ожидание и обработку промпта")
     : tr("Generation speed in tokens per second", "Скорость генерации в токенах в секунду");
+  if (stats.estimatedTokens) $("tgSpeed").title += tr(
+    "\nToken count estimated from streamed text, including reasoning and tool arguments",
+    "\nЧисло токенов оценено по тексту потока, включая рассуждения и аргументы инструментов",
+  );
   if (stats.steps > 0 && stats.genMs > 0) {
     const seconds = (stats.genMs / 1000).toLocaleString(cfg.lang, { maximumFractionDigits: 3 });
     $("tgSpeed").title += tr(

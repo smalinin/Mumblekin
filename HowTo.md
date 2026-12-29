@@ -82,7 +82,7 @@ In the roles section of Settings, choose a role, edit its instructions and save.
 
 The footer shows the last call for WebGPU, local servers and cloud APIs. Hover over **cache** for all steps of the latest request, including compression. Each step reports cached and total input tokens, reuse percentage, new input and output tokens, prompt processing time (pp), generation time (tg) and request duration. Totals cover model calls only, excluding tool execution and approval waits.
 
-Footer speeds are tokens per second. **≈** marks an effective rate based on output tokens and the whole request duration, including network latency and input processing. A dash means unavailable data. 0% means the engine reported no cache hits. Some APIs send statistics only at the end of the stream.
+Footer speeds are tokens per second. **≈** marks an effective rate based on output tokens and the whole request duration, including network latency and input processing. A dash means unavailable data. 0% means the engine reported no cache hits. During streaming, the panel refreshes on incoming data about every three seconds. Until the server reports output counts or speed, **tg ≈** uses the size of streamed reasoning, answers and tool arguments (about three UTF-8 bytes per token). Server data takes precedence. **pp** and **cache** require server metrics and may appear only at the end.
 
 ### Tool Router
 
