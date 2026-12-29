@@ -1545,6 +1545,12 @@ test("WebGPU preserves reasoning only within the selected scope and model", asyn
   ];
   const run = (mode, thinking = true) => miniRequest({ messages }, model, false, thinking, undefined, mode);
   const fields = request => request.messages.map(m => m.reasoning_content ?? "");
+  const nan = "Nanbeige4.3-3B-Q6_K";
+  assert.equal(browserProfile(nan).miniPreserve, "full");
+  assert.deepEqual(fields(miniRequest({ messages }, nan)), ["earlier", "", "current", ""]);
+  assert.deepEqual(fields(miniRequest({ messages }, nan, false, false)), ["", "", "", ""]);
+  for (const miniPreserve of ["off", "tools"])
+    assert.equal(browserProfile(nan, { miniPreserve }).miniPreserve, miniPreserve);
   for (const suffix of ["", "-L"]) {
     const id = "MiniCPM5-15B-A2.5B-Tarkh-v2" + suffix;
     assert.equal(browserProfile(id).miniPreserve, "tools");
