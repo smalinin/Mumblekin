@@ -134,6 +134,8 @@ New and replaced JS tools arrive disabled with network and page access off. The 
 
 **WebGPU streaming** in model settings updates the chat every 3 seconds by default. Choose 1 or 5 seconds or turn streaming off. The last batch appears as soon as generation ends. Each model retains its own interval. To compare speeds, repeat the same prompt in new chats with identical context size and Thinking settings.
 
+WebGPU keeps the system instructions stable when the router adds tools. Keep tool selection memory enabled to reuse the same schema order across follow-up questions. Changes to roles, permissions, tools, images or chat history can still reduce KV cache reuse. The percentage applies to the latest model call.
+
 Streaming updates statistics with each batch of reasoning or reply text. When the call ends, the panel shows final statistics such as `pp 245.0 t/s   tg 18.4 t/s   cache 92%` below the composer.
 
 - **pp** measures new input tokens processed per second. **tg** measures output tokens generated per second.

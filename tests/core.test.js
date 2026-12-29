@@ -5,7 +5,7 @@ import { pageURL, pageType } from "../lib/tools/page.js";
 import { fragment, tools, toolRunner, validate } from "../lib/tools/index.js";
 import { originsFor, modelURL } from "../lib/browser/network.js";
 import { readModelStream } from "../lib/ai/stream.js";
-import { defaults, runAgent, usage } from "../lib/ai/agent.js";
+import { defaults, instructions, runAgent, usage } from "../lib/ai/agent.js";
 import { readPage } from "../lib/tools/search.js";
 test("exact tool set and validation before dispatch", () => {
   assert.deepEqual(
@@ -809,6 +809,28 @@ for (const mode of ["search", "groups", "hybrid"])
     assert.deepEqual(requests[1].tools, requests[2].tools);
     assert.ok(session.routing.names.includes("read_js_howto"));
   });
+test("WebGPU preserves the system prefix across router additions and enforces current permissions", () => {
+  for (const routerMode of ["hybrid", "groups", "search"]) {
+    const cfg = { ...routerConfig, provider: "browser", routerMode };
+    const session = {};
+    const router = createRouter(cfg, session);
+    const system = instructions(cfg, router);
+    const first = router.functions;
+    assert.doesNotMatch(system, /open_tab|draft_js_tool/);
+    assert.ok(!routingNames(router).includes("open_tab"));
+    router.resolve(routerMode === "search" ? { query: "open_tab" } : { groups: ["navigation"] });
+    assert.ok(routingNames(router).includes("open_tab"));
+    assert.deepEqual(router.functions.slice(0, first.length), first);
+    assert.equal(instructions(cfg, router), system);
+    router.remember();
+    assert.equal(instructions(cfg, createRouter(cfg, session)), system);
+    const restricted = { ...cfg, role: "chat" };
+    const chat = createRouter(restricted, session);
+    assert.ok(!routingNames(chat).includes("open_tab"));
+    assert.doesNotMatch(instructions(restricted, chat), /Before interacting with controls/);
+  }
+});
+
 test("Router preserves schema order across calls and a restored session", () => {
   const cfg = { ...routerConfig, routerMode: "groups" };
   const session = {};
