@@ -1368,7 +1368,8 @@ test("Hybrid Cache keeps native schemas and system stable across model turns and
   session.entries.push({role:"assistant", content:"ok"}, {role:"user", content:"продолжай"});
   await run();
   assert.deepEqual(requests[5].messages.slice(0, 2), requests[0].messages);
-  assert.match(requests[5].messages.at(-1).content, /"name":"read_js_howto"/);
+  assert.deepEqual(requests[5].messages.slice(0, -2), requests[4].messages);
+  assert.equal(requests[5].messages.at(-1).content, "продолжай");
   assert.doesNotMatch(requests[5].messages.at(-1).content, /"name":"open_tab"/);
   for (const request of requests) assert.deepEqual(request.tools, requests[0].tools);
 });
@@ -1404,4 +1405,63 @@ test("Hybrid Cache keeps save_memory transient and gated by the current request"
   assert.match(sent[0].messages.at(-1).content, /save_memory/);
   assert.doesNotMatch(sent[2].messages.at(-1).content, /save_memory/);
   for (const request of sent) assert.deepEqual(request.tools, sent[0].tools);
+});
+
+import { modelStats, statsTitle } from "../lib/ai/stats.js";
+import { replayTools, clearToolHistory } from "../lib/ai/tool-history.js";
+test("Provider statistics distinguish server timing, effective rate, zero and unknown cache", () => {
+  const local = modelStats({timings: {
+    cache_n:920, prompt_n:80, prompt_ms:4000, predicted_n:25, predicted_ms:2000,
+  }}, 6100);
+  assert.equal(local.pp,20);
+  assert.equal(local.tg,12);
+  assert.equal(local.cache,92);
+  assert.equal(local.fresh,80);
+  const remote = modelStats({usage: {
+    prompt_tokens:1000, completion_tokens:100, prompt_tokens_details:{cached_tokens:200},
+  }}, 2000);
+  assert.equal(remote.cache,20);
+  assert.equal(remote.fresh,800);
+  assert.equal(remote.pp,null);
+  assert.equal(remote.estimated,true);
+  assert.equal(remote.tg,50);
+  const ds = modelStats({usage:{prompt_cache_hit_tokens:0,prompt_cache_miss_tokens:300}}, 900);
+  assert.equal(ds.cache,0);
+  const unknown = modelStats({usage:{prompt_tokens:100}}, 30);
+  assert.equal(unknown.cache,null);
+  assert.equal(unknown.fresh,null);
+  assert.equal(unknown.tg,null);
+  assert.equal(modelStats({}, 0).tg,null);
+  assert.match(statsTitle([local,local],"en"), /Step 2[\s\S]*Total · pp 8 s · tg 4 s/);
+  assert.match(statsTitle([local,remote],"ru"), /Шаг 2[\s\S]*Всего · pp — · tg —/);
+});
+test("SSE timings survive separate usage chunks and match non-streaming metrics", async () => {
+  const records = [
+    {choices:[{delta:{content:"ok"},finish_reason:"stop"}],timings:{prompt_n:25,cache_n:75,prompt_ms:500}},
+    {choices:[],usage:{completion_tokens:10},timings:{predicted_ms:300,predicted_n:10}},
+  ];
+  const body = new Response(records.map(r=>"data: "+JSON.stringify(r)+"\n\n").join("")+"data: [DONE]\n\n").body;
+  const stats = modelStats(await readModelStream(body,false), 900);
+  assert.equal(stats.pp,50);
+  assert.equal(stats.tg,30);
+  assert.equal(stats.cache,75);
+  assert.equal(stats.estimated,false);
+});
+test("Tool replay is volatile, bounded, and isolated by endpoint, model, tools and reset", () => {
+  const entry = {role:"user",content:"hello"}, session = {entries:[entry], routing:{}};
+  const restore = (cfg=cacheCfg, available=5000) => replayTools(session,cfg,[entry],available).restore([entry]);
+  const steps = [{role:"assistant",tool_calls:[],reasoning_content:"hidden"}, {role:"tool",content:"sensitive"}];
+  replayTools(session,cacheCfg,[entry],5000).save(entry,steps,[],[]);
+  assert.equal(restore().length,3);
+  assert.doesNotMatch(JSON.stringify(restore()),/hidden/);
+  assert.doesNotMatch(JSON.stringify(session),/sensitive/);
+  for (const change of [{base:"https://other.example"},{model:"another"},{enabled:[]},{role:"chat"}])
+    assert.equal(restore({...cacheCfg,...change}).length,1);
+  assert.equal(restore(cacheCfg,1).length,1);
+  const old = session.routing;
+  delete session.routing;
+  assert.equal(restore().length,1);
+  session.routing = old;
+  clearToolHistory(session);
+  assert.equal(restore().length,1);
 });

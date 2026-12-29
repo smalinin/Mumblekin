@@ -97,7 +97,7 @@ const server = createServer(async (req, res) => {
       JSON.stringify({ choices: [{ delta: { reasoning_content: "test thought <img>" } }] }) +
       "\n\ndata: " +
       JSON.stringify({ choices: [{ delta: { content: "**Done**" }, finish_reason: "stop" }] }) +
-      '\n\ndata: {"choices":[],"usage":{"prompt_tokens":1200,"completion_tokens":34,"total_tokens":1234}}' +
+      '\n\ndata: {"choices":[],"usage":{"prompt_tokens":1200,"prompt_tokens_details":{"cached_tokens":600},"completion_tokens":34,"total_tokens":1234}}' +
       "\n\ndata: [DONE]\n\n",
   );
 });
@@ -1072,6 +1072,9 @@ try {
   assert.equal(await thoughtCard.locator("div").textContent(), "test thought <img>");
   assert.equal(await thoughtCard.locator("img").count(), 0);
   assert.equal(received.length, 5);
+  assert.equal(await panel.innerText("#cacheRate"), "cache 50%");
+  assert.match(await panel.innerText("#tgSpeed"), /≈/);
+  assert.match(await panel.getAttribute("#cacheRate", "title"), /(?:Step|Шаг) 5/);
   assert.equal(received[0].messages.at(-1).content, "Review [" + excerpt + "]");
   assert.equal(await panel.locator(".paste-card").count(), 0);
   assert.equal(received[0].tools.length, 9);
@@ -1388,7 +1391,8 @@ try {
   assert.match(details, /KV cache · Q8_0/);
   assert.equal(await panel.innerText("#ppSpeed"), "pp 20.0 t/s");
   assert.equal(await panel.innerText("#cacheRate"), "cache 92%");
-  assert.match(await panel.getAttribute("#cacheRate", "title"), /920 \/ 1000/);
+  assert.match(await panel.getAttribute("#cacheRate", "title"), /Step 1[\s\S]*Step 2/);
+  assert.match(await panel.getAttribute("#cacheRate", "title"), /920 \/ 1,000/);
   assert.equal(await panel.innerText(".assistant strong"), "Browser answer");
   assert.equal(received.length, 12);
   assert.deepEqual(

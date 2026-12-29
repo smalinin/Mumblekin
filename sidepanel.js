@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
+import { clearToolHistory } from "./lib/ai/tool-history.js";
+import { statsTitle } from "./lib/ai/stats.js";
 import { ask } from "./components/confirmation.js";
 import { attachHowTo } from "./components/howto.js";
 import { scheduler } from "./components/scheduler.js";
@@ -214,6 +216,7 @@ roleSelect.onchange = async () => {
     await chrome.storage.local.set({ config: { ...config, role } });
     cfg.role = role;
     delete session.routing;
+    clearToolHistory(session);
     clearGrants();
     commands.close();
     if (!session.entries.length) render();
@@ -259,9 +262,13 @@ $("routerBadge").onclick = () => {
   section.open = true;
   $("routerMode").focus();
 };
-function showStats(stats = {}, liveStats = false) {
+const statsSteps = [];
+function showStats(stats, liveStats = false) {
+  if (!stats) statsSteps.length = 0;
+  else if (!liveStats) statsSteps.push(stats);
+  stats ??= {};
   const group = $("gpuStats");
-  group.hidden = cfg.provider !== "browser";
+  group.hidden = cfg.provider !== "browser" && !statsSteps.length && !liveStats;
   if (group.hidden) return;
   const speed = (value) =>
     Number.isFinite(value) && value > 0
@@ -272,8 +279,11 @@ function showStats(stats = {}, liveStats = false) {
     "Prompt processing speed, excluding cached tokens",
     "Скорость обработки новых входных токенов без кешированных",
   );
-  $("tgSpeed").textContent = "tg " + speed(stats.tg);
-  $("tgSpeed").title = tr("Generation speed in tokens per second", "Скорость генерации в токенах в секунду");
+  $("tgSpeed").textContent = "tg " + (stats.estimated ? "≈" : "") + speed(stats.tg);
+  $("tgSpeed").title = stats.estimated
+    ? tr("Output tokens divided by total request time, including latency and prompt processing",
+        "Выходные токены за всё время запроса, включая ожидание и обработку промпта")
+    : tr("Generation speed in tokens per second", "Скорость генерации в токенах в секунду");
   if (stats.steps > 0 && stats.genMs > 0) {
     const seconds = (stats.genMs / 1000).toLocaleString(cfg.lang, { maximumFractionDigits: 3 });
     $("tgSpeed").title += tr(
@@ -281,13 +291,14 @@ function showStats(stats = {}, liveStats = false) {
       ` · ${liveStats ? "Генерация" : "Последний вызов"}: ${stats.steps} токенов за ${seconds} с (первый токен учтён в pp)`,
     );
   }
-  const details = loadedDetails(cfg);
+  const details = cfg.provider === "browser" && loadedDetails(cfg);
   if (details) $("tgSpeed").title += "\n" + details;
   const cache = $("cacheRate");
   const percent = stats.cache?.toLocaleString(cfg.lang, { maximumFractionDigits: 1 });
   cache.textContent = "cache " + (percent ? percent + "%" : "—");
   const description = tr("Input tokens reused from KV cache", "Входные токены из KV-кеша");
-  cache.title = description + (stats.total ? " · " + stats.cached + " / " + stats.total : "");
+  const rows = liveStats ? [...statsSteps, stats] : statsSteps;
+  cache.title = rows.length ? statsTitle(rows, cfg.lang) : description;
 }
 function render() {
   translate(cfg.lang);
@@ -550,6 +561,7 @@ async function send(replay) {
   if (cmd?.name === "tools") {
     if (cmd.arg.toLowerCase() !== "reset") return status("/tools reset");
     delete session.routing;
+    clearToolHistory(session);
     session.tokenUsage = null;
     input.value = "";
     commands.close();
@@ -879,6 +891,7 @@ async function select(next) {
     if (!discard) return;
   }
   clearGrants();
+  clearToolHistory(session);
   session = next;
   references.clear();
   notebook.clear();
@@ -999,6 +1012,7 @@ document
   .querySelectorAll("[data-close]")
   .forEach((btn) => (btn.onclick = () => btn.closest("dialog").close()));
 function applySettings() {
+  clearToolHistory(session);
   if (!cfg.mentionsEnabled) references.clear();
   if (!cfg.skillSticky || !cfg.skillsEnabled) delete session.skillIds;
   else session.skillIds = notebook.context().skills.map((s) => s.id);
