@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { pageURL, pageType } from "../lib/tools/page.js";
 import { fragment, tools, toolRunner, validate } from "../lib/tools/index.js";
-import { originsFor, modelURL } from "../lib/browser/network.js";
+import { originsFor, modelURL, modelKeyPolicy } from "../lib/browser/network.js";
 import { readModelStream } from "../lib/ai/stream.js";
 import { defaults, instructions, runAgent, usage } from "../lib/ai/agent.js";
 import { readPage } from "../lib/tools/search.js";
@@ -41,6 +41,14 @@ test("URL and content restrictions", () => {
   assert.equal(pageType("application/pdf"), undefined);
   assert.throws(() => modelURL("https://user:key@example.org/v1"));
   assert.deepEqual(originsFor("http://127.0.0.1:8080/v1"), { origins: ["http://127.0.0.1/*"] });
+});
+test("HTTP model keys require opt-in only for private IPv4 endpoints", () => {
+  for (const host of ["192.168.1.130", "10.0.0.1", "172.16.0.1", "172.31.255.254"])
+    assert.equal(modelKeyPolicy("http://" + host + ":8080/v1"), "lan");
+  for (const host of ["192.168.1.130.example.org", "172.15.0.1", "172.32.0.1", "192.169.0.1", "example.org"])
+    assert.equal(modelKeyPolicy("http://" + host), "blocked");
+  for (const base of ["https://example.org", "http://localhost", "http://127.0.0.1", "http://[::1]"])
+    assert.equal(modelKeyPolicy(base), "allowed");
 });
 test("web_fetch cannot choose arbitrary locations or contact the model host", async () => {
   const runner = toolRunner({

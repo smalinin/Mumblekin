@@ -246,6 +246,12 @@
                   ><span data-i="API key|API-ключ"></span
                   ><input name="key" type="password" autocomplete="off"
                 /></label>
+                <div id="lanWarning" hidden>
+                  <label><input type="checkbox" id="allowLanKey" /><span
+                    data-i="Allow sending the API key over HTTP to this LAN address|Разрешить передачу API-ключа по HTTP на этот адрес локальной сети"
+                  ></span></label>
+                  <small data-i="HTTP sends the key and chat without encryption. Use only on a trusted network.|HTTP передаёт ключ и переписку без шифрования. Используйте только в доверенной сети."></small>
+                </div>
                 <label
                   ><input type="checkbox" id="rememberKey" /><span
                     data-i="Remember API key|Запомнить API-ключ"
