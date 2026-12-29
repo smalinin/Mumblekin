@@ -137,11 +137,16 @@ New and replaced JS tools arrive disabled with network and page access off. The 
 3. Check the VRAM estimate for your context length and KV cache. The extension cannot measure available memory. Try 8K or 16K to reduce usage. Thinking and output limits are saved per model. Leave the output field blank for Auto. MiniCPM5 defaults to a 64K context and 8,192 output tokens.
 4. Click **Save and load**. A progress indicator above the composer shows percentages and file sizes. The extension loads the model into GPU memory and warms it up. Wait for **Model ready**. **Save only** defers loading until the first request. The answer appears when generation finishes. The red square stops the worker and releases it. After a response, click **Unload** or close the panel to release VRAM. Clearing the disk cache is a separate action.
 
+**[Qwen4-35B-A3B (Tarkh-v2-M)](https://huggingface.co/RTorney/Qwen4-35B-A3B-Tarkh-Mobile-v2)** supports contexts up to 256K. Start with 64K, Auto (Q8_0) KV cache and Thinking on. With Thinking off the model may repeat tool calls. Verify calculations.
+
+For local loading, select `Qwen4-35B-A3B-Tarkh-v2-M.tarkh` and the required `qwen4_ple.tarkh` in separate fields. Together they use 13.98 GB of disk space. The PLE table uses about 5.1 GiB of system RAM. For images also select [mmproj-BF16.gguf](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/blob/main/mmproj-BF16.gguf) (0.90 GB). The Hugging Face source downloads the required files automatically. DFlash is disabled.
+
 | Model | Automatic KV format |
 | --- | --- |
 | MiniCPM5 Q4_K_M and IQ3_XS | Q8_0 |
 | MiniCPM5-15B (Tarkh-v2) and MiniCPM5-15B (Tarkh-v2-L) | Q8_0 |
 | Gemma 4 E2B and E4B | FP16 |
+| Qwen4-35B-A3B (Tarkh-v2-M) | Q8_0 |
 | Neutrino 2 | Q8_0 |
 | Nanbeige4.3 Q6_K | Q4_0 |
 
@@ -156,7 +161,7 @@ Streaming updates statistics with each batch of reasoning or reply text. When th
 - **cache** is the fraction of input tokens reused from the KV cache. Hover for cached and total token counts. With Vision enabled, the engine can also reuse matching prompt prefixes containing images.
 - The figures cover the latest model call, including intermediate tool steps. A dash means no data is available.
 
-Use the E2B Vision module (0.99 GB) from the E2B repository with Gemma 4 E2B (3.11 GB). Its rating is preliminary. The assistant supports text, six core tools, optional automation and enabled custom tools. Vision is available for Gemma 4 E2B, E4B and Neutrino 2. Local generation processes chat content inside the browser. Search and Web Fetch still contact external sites with your approval.
+Use the E2B Vision module (0.99 GB) from the E2B repository with Gemma 4 E2B (3.11 GB). Its rating is preliminary. The assistant supports text, six core tools, optional automation and enabled custom tools. Vision is available for Qwen4, Gemma 4 E2B, E4B and Neutrino 2. Local generation processes chat content inside the browser. Search and Web Fetch still contact external sites with your approval.
 
 ## Maya
 
@@ -230,7 +235,7 @@ Paste with Ctrl+V, drag a file onto the panel or click **+**. Attach up to four 
 The camera captures the visible page area. If needed, click the extension icon on the tab to grant access. Drag to crop or keep the full frame. Check for private information before clicking **Add**.
 
 - For server models, click **Load models** and save. The extension checks input format metadata. If the server omits it, enable Vision manually only if you know the model accepts images. The choice is stored per API address and model name. Explicit server restrictions cannot be overridden.
-- For Browser WebGPU, enable Vision on Gemma 4 E2B, E4B or Neutrino 2. Hugging Face downloads the matching `mmproj` with the model. For local inference from disk, select both files. The Vision checkbox has a link to the matching module.
+- For Browser WebGPU, enable Vision on Qwen4, Gemma 4 E2B, E4B or Neutrino 2. Hugging Face downloads the matching `mmproj` with the model. For local inference from disk, select the model files and projector. The Vision checkbox has a link to the matching module.
 - The extension checks image support on attachment and again before sending. Images go to the selected model for the current request, including tool steps. Attach them again for analysis in another message. Regular chats keep copies in IndexedDB. Markdown exports embed the image data. Context estimates allow roughly 1,024 tokens per image.
 
 ## Commands and context usage
