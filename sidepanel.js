@@ -268,8 +268,7 @@ function showStats(stats, liveStats = false) {
   else if (!liveStats) statsSteps.push(stats);
   stats ??= {};
   const group = $("gpuStats");
-  group.hidden = cfg.provider !== "browser" && !statsSteps.length && !liveStats;
-  if (group.hidden) return;
+  group.hidden = false;
   const speed = (value) =>
     Number.isFinite(value) && value > 0
       ? value.toLocaleString(cfg.lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " t/s"
@@ -284,6 +283,10 @@ function showStats(stats, liveStats = false) {
     ? tr("Output tokens divided by total request time, including latency and prompt processing",
         "Выходные токены за всё время запроса, включая ожидание и обработку промпта")
     : tr("Generation speed in tokens per second", "Скорость генерации в токенах в секунду");
+  if (stats.estimatedTokens) $("tgSpeed").title += tr(
+    "\nToken count estimated from streamed text, including reasoning and tool arguments",
+    "\nЧисло токенов оценено по тексту потока, включая рассуждения и аргументы инструментов",
+  );
   if (stats.steps > 0 && stats.genMs > 0) {
     const seconds = (stats.genMs / 1000).toLocaleString(cfg.lang, { maximumFractionDigits: 3 });
     $("tgSpeed").title += tr(
@@ -296,7 +299,10 @@ function showStats(stats, liveStats = false) {
   const cache = $("cacheRate");
   const percent = stats.cache?.toLocaleString(cfg.lang, { maximumFractionDigits: 1 });
   cache.textContent = "cache " + (percent ? percent + "%" : "—");
-  const description = tr("Input tokens reused from KV cache", "Входные токены из KV-кеша");
+  const description = cfg.provider === "browser"
+    ? tr("Input tokens reused from KV cache", "Входные токены из KV-кеша")
+    : tr("Metrics appear when the API reports them, often at the end of the response.",
+      "Метрики появятся, когда API их передаст, часто в конце ответа.");
   const rows = liveStats ? [...statsSteps, stats] : statsSteps;
   cache.title = rows.length ? statsTitle(rows, cfg.lang) : description;
 }

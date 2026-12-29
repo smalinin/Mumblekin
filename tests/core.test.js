@@ -1465,3 +1465,47 @@ test("Tool replay is volatile, bounded, and isolated by endpoint, model, tools a
   clearToolHistory(session);
   assert.equal(restore().length,1);
 });
+
+test("SSE estimates reasoning and answer speed until server metrics arrive", async () => {
+  const { streamMeter } = await import("../lib/ai/stats.js");
+  const rows = [];
+  let now = 0;
+  const meter = streamMeter(0, (stats, live) => {
+    assert.equal(live, true);
+    rows.push(stats);
+  }, () => now);
+  const records = [
+    {choices:[{delta:{reasoning_content:"abc"}}]},
+    {choices:[{delta:{reasoning_content:"def"}}]},
+    {choices:[{delta:{content:"ghi"}}]},
+    {choices:[{delta:{content:"jklmnopqr"}, finish_reason:"stop"}]},
+    {choices:[],timings:{prompt_n:50,cache_n:50,prompt_ms:500,predicted_ms:500,predicted_n:11}},
+  ];
+  const body = new Response(records.map(r=>"data: "+JSON.stringify(r)+"\n\n").join("")+"data: [DONE]\n\n").body;
+  const data = await readModelStream(body,false, undefined, undefined, (...args) => {
+    now += 1500;
+    meter.sample(...args);
+  });
+  assert.deepEqual(rows.map(r => r.output), [2,6]);
+  assert.ok(rows.every(r => r.estimatedTokens && r.pp == null && r.cache == null));
+  assert.equal(meter.result({}, 7500).estimatedTokens, true);
+  const final = meter.result(data, 7500);
+  assert.deepEqual([final.pp, final.tg, final.cache, final.estimated], [100, 20, 50, false]);
+});
+
+test("optional web limits use saved defaults, accept integer strings and respect schema bounds", () => {
+  for (const [name, base, max] of [
+    ["web_search", { query: "SBER" }, 10],
+    ["web_fetch", { url: "https://example.org" }, 12000],
+  ]) {
+    const parse = limit => validate(tools, name, JSON.stringify({ ...base, limit }));
+    assert.deepEqual(parse(null), base);
+    assert.deepEqual(parse(undefined), base);
+    assert.equal(parse(" 5 ").limit, 5);
+    assert.equal(parse(0).limit, 1);
+    assert.equal(parse(max + 1).limit, max);
+    assert.equal(parse("99999").limit, max);
+    for (const invalid of ["", "5abc", true, 1.5, ["5"]]) assert.throws(() => parse(invalid), /Invalid argument/);
+  }
+  assert.throws(() => validate(tools, "web_fetch", '{"url":"https://example.org","offset":"1"}'));
+});
