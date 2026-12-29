@@ -143,8 +143,8 @@ For local loading, select `Qwen4-35B-A3B-Tarkh-v2-M.tarkh` and the required `qwe
 
 **Reuse reasoning** is saved per WebGPU model. It requires Thinking and a compatible model template.
 
-- **Off** keeps the default behavior for other models. The model receives the conversation and tool calls without previous reasoning.
-- **Tool calls** (default for Qwen4) includes reasoning from the current request when returning tool results to the model. A new question starts a new cycle.
+- **Off** is the default for MiniCPM5 Tarkh v2 and v2-L. The model receives the conversation and tool calls without previous reasoning.
+- **Tool calls** (default for Qwen4, MiniCPM5 MIX, Nanbeige, Neutrino 2 and Gemma 4) includes reasoning from the current request when returning tool results to the model. A new question starts a new cycle.
 - **Full** also reuses reasoning from completed replies by the same model in the open chat. Enable it before the conversation. Older blocks are skipped when context is limited. Reloading the app clears this memory. Showing Thinking in the chat is a separate setting.
 
 | Model | Automatic KV format |

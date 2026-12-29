@@ -167,7 +167,7 @@ test("Neutrino reasoning levels reach the chat template and migrate old settings
     const p = browserProfile(id, { miniEffort: level, miniThinking: level === "none" });
     assert.equal(p.miniMaxTokens, level === "none" ? 8192 : 16384);
     const req = miniRequest({ messages: [] }, id, true, p.miniThinking, p.miniEffort);
-    assert.deepEqual(req.chat_template_kwargs, { enable_thinking: level !== "none", reasoning_effort: level });
+    assert.deepEqual(req.chat_template_kwargs, { enable_thinking: level !== "none", ...(level !== "none" && { preserve_thinking: true }), reasoning_effort: level });
   }
 });
 test("wllama terminal profiles and text tools", () => {
@@ -1527,7 +1527,11 @@ test("WebGPU preserves reasoning only within the selected scope and model", asyn
   const { browserProfile, miniRequest, rememberReasoning, withReasoning, miniId } = await import("../lib/wllama/minicpm-model.js");
   const model = "Qwen4-35B-A3B-Tarkh-v2-M";
   assert.equal(browserProfile(model).miniPreserve, "tools");
-  assert.equal(browserProfile(miniId).miniPreserve, "off");
+  assert.equal(browserProfile(miniId).miniPreserve, "tools");
+  for (const suffix of ["", "-L"])
+    assert.equal(browserProfile("MiniCPM5-15B-A2.5B-Tarkh-v2" + suffix).miniPreserve, "off");
+  for (const miniPreserve of ["off", "full"])
+    assert.equal(browserProfile(miniId, { miniPreserve }).miniPreserve, miniPreserve);
   assert.equal(browserProfile(model, { miniPreserve: "invalid" }).miniPreserve, "tools");
   assert.equal(browserProfile(model, { miniPreserve: "off" }).miniPreserve, "off");
   const reply = { role: "assistant", content: "previous answer" };
@@ -1553,7 +1557,7 @@ test("WebGPU preserves reasoning only within the selected scope and model", asyn
   assert.deepEqual(fields(run("full")), ["earlier", "", "current", ""]);
   assert.deepEqual(fields(run("off")), ["", "", "", ""]);
   assert.deepEqual(fields(run("full", false)), ["", "", "", ""]);
-  assert.deepEqual(fields(miniRequest({ messages }, miniId, false, true)), ["", "", "", ""]);
+  assert.deepEqual(fields(miniRequest({ messages }, miniId, false, true)), ["", "", "current", ""]);
   assert.equal(reply.reasoning_content, undefined);
 });
 
