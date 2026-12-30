@@ -1805,3 +1805,43 @@ test("local requests send only opted-in sampling parameters", async t => {
   assert.equal(calls[0].top_k, 12);
   assert.ok(!("top_p" in calls[0]));
 });
+
+test("WebGPU load options, quantized KV, seed zero and saved runtime profiles", async () => {
+  const { runtimeOptions, runtimeProfile } = await import("../lib/wllama/runtime-settings.js");
+  const { browserProfile, browserProfiles, miniRequest } = await import("../lib/wllama/minicpm-model.js");
+  const id = "Qwen4-35B-A3B-Tarkh-v2";
+  const entry = { ple: {} };
+  assert.deepEqual(runtimeOptions(null, entry, "q8_0"), { n_batch: 512, n_ubatch: 512, flash_attn: true });
+  const rt = { batch: 256, ubatch: 128, seed: 0, threads: 6, flash: false, idle: 5 };
+  const profile = browserProfile(id, { miniRuntime: rt });
+  assert.deepEqual(browserProfiles({ [id]: profile })[id].miniRuntime, rt);
+  const opts = runtimeOptions(rt, entry, "f16");
+  assert.deepEqual(opts, { n_batch: 256, n_ubatch: 128, n_threads: 6, flash_attn: false });
+  for (const kv of ["q8_0", "q4_0"]) assert.equal(runtimeOptions(rt, entry, kv).flash_attn, true);
+  assert.equal(runtimeOptions({ batch: 64 }, entry, "f16").n_ubatch, 64);
+  assert.deepEqual(runtimeProfile({ batch: -2, threads: 200, seed: -1, idle: 999 }), runtimeProfile());
+  assert.equal(miniRequest({ messages: [], seed: 0 }, id).seed, 0);
+  assert.ok(!("seed" in miniRequest({ messages: [], seed: null }, id)));
+  assert.deepEqual(runtimeOptions({ ...rt, seed: 42, idle: 30 }, entry, "f16"), opts);
+});
+
+test("WebGPU idle timeout does not run during requests or restart on UI refresh", async t => {
+  const { idleTimer } = await import("../lib/wllama/runtime-settings.js");
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let calls = 0;
+  const idle = idleTimer(() => calls++);
+  idle(1);
+  t.mock.timers.tick(50000);
+  idle(0);
+  t.mock.timers.tick(120000);
+  assert.equal(calls, 0);
+  idle(1);
+  t.mock.timers.tick(30000);
+  idle(1);
+  t.mock.timers.tick(30000);
+  assert.equal(calls, 1);
+  idle(5);
+  idle(0);
+  t.mock.timers.tick(300000);
+  assert.equal(calls, 1);
+});

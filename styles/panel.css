@@ -1488,3 +1488,8 @@ details.sampling .sampling-row input[type=checkbox] { width: 14px; height: 14px;
 details.sampling .sampling-row input:not([type=checkbox]) { min-width: 0; width: 100%; margin: 0; padding: 3px; height: 27px; }
 details.sampling .sampling-row input[type=range] { box-shadow: none; padding: 0; cursor: pointer; }
 details.sampling > button { margin-top: 5px; }
+
+.gpu-runtime { display: grid; gap: 8px; margin: 10px 0; }
+.gpu-runtime > label { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, 42%); align-items: center; gap: 6px; margin: 0; }
+.gpu-runtime :is(select,input) { width: 100%; min-width: 0; margin: 0; }
+.gpu-runtime small { display: block; opacity: .8; }

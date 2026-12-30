@@ -139,6 +139,21 @@ Select Browser WebGPU under **Connection**. The model, source, main file picker 
 - **Sampling parameters** selects Auto or manual overrides for the current Thinking mode.
 - **Advanced settings** includes streaming interval, Vision and projector files for supported models, local file links and model cache management.
 
+### Advanced WebGPU settings
+
+Each model has its own settings, included in exports. Start with Auto. Changing batch sizes, Flash Attention or CPU threads requires reloading the model into memory.
+
+| Parameter | Usage |
+|---|---|
+| Batch size | Prompt batch size in tokens. Try reducing 512 to 256 if memory runs low. |
+| UBatch size | Physical compute batch size. It cannot exceed Batch size. |
+| Flash Attention | Enabled by default. Choose FP16 KV cache to disable it. Q8_0 and Q4_0 require it. |
+| CPU threads | WASM worker threads. Multiple threads require shared memory. More threads may not improve speed. |
+| Seed | Integer from 0 to 2147483647. Keep the seed, input, tools and settings identical to improve repeatability. Results may still differ. Leave blank for runtime defaults. |
+| Auto unload | Off by default. Select 1–120 idle minutes. Requests and tool waits suspend the timer. Chat and model files are preserved. |
+
+After automatic unloading, the model loads on the next request.
+
 ## Sampling parameters
 
 Choose a Local LLM or Browser WebGPU model, then open **Settings → Connection → Sampling parameters**. **Auto** uses the local server defaults or the WebGPU model profile. An Auto field leaves that value to the runtime.

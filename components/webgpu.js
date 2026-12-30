@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+import { runtimeEditor } from "../lib/wllama/runtime-settings.js";
 import { enableFileLinks, forgetLinks, resolveLinks, showLinks, rememberLinks } from "../lib/wllama/file-links.js";
 import { cacheLocalFiles, isCachedCopy, localFiles, removeLocalFiles } from "../lib/wllama/local-cache.js";
 import { ask } from "./confirmation.js";
@@ -29,6 +30,7 @@ import {
 import { probeGPU } from "../lib/wllama/models.js";
 
 export function webgpu(cfg, fields) {
+  const runtime = runtimeEditor($("gpuRuntime"), tr, refresh);
   const picker = $("gpuModel"),
     source = $("gpuSource"),
     file = $("gpuFile"),
@@ -61,6 +63,7 @@ export function webgpu(cfg, fields) {
   const chosen = () => file.files[0] || available(currentFile(model));
   function profile() {
     return browserProfile(model, {
+      miniRuntime: runtime.read(),
       miniContextK: +context.value,
       miniOutputOverride: +output.value,
       miniKVCache: kv.value,
@@ -143,6 +146,7 @@ export function webgpu(cfg, fields) {
       estimatedVramMiB(model, +context.value, kv.value, p.miniVision ? entry.projector : null) / 1024;
     $("gpuSize").textContent = "VRAM ≈ " + gib.toFixed(2) + " GiB";
     $("gpuKVSize").textContent = "KV ≈ " + Math.round(kvCacheMiB(model, +context.value, kv.value)) + " MiB";
+    runtime.refresh(entry, browserKVCache(model, kv.value), fields.provider.value === "browser");
     $("gpuMemorySummary").textContent = context.value + "K · " + pretty(browserKVCache(model, kv.value));
     budget.closest("label").hidden = !p.miniThinking;
     custom.closest("label").hidden = custom.disabled = !p.miniThinking || budget.value !== "custom";
@@ -171,6 +175,7 @@ export function webgpu(cfg, fields) {
     source.value = p.miniSource;
     keep.checked = p.miniCacheLocal;
     kv.value = p.miniKVCache;
+    runtime.apply(p.miniRuntime);
     context.querySelector('option[value="256"]')?.remove();
     if (browserModels[model].maxContextK === 256) context.add(new Option("256K", "256"));
     context.value = p.miniContextK;

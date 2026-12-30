@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+import { idleTimer } from "./lib/wllama/runtime-settings.js";
 import { clearToolHistory } from "./lib/ai/tool-history.js";
 import { statsTitle, streamContext } from "./lib/ai/stats.js";
 import { ask } from "./components/confirmation.js";
@@ -400,9 +401,16 @@ const notebook = await library(
 const references = mentions(input, cfg, resize, report);
 let activityTimer;
 const eject = $("gpuEject");
+const idle = idleTimer(() => {
+  if (!controller && cfg.provider === "browser" && isLoaded(cfg)) {
+    eject.onclick();
+    $("gpuUnload").hidden = true;
+  }
+});
 function syncEject() {
   eject.hidden = cfg.provider !== "browser" || !isLoaded(cfg);
   eject.disabled = !!controller;
+  idle(!controller && !eject.hidden ? cfg.profile?.miniRuntime?.idle : 0);
   eject.title = tr("Unload WebGPU model from memory", "Выгрузить модель WebGPU из памяти");
   eject.setAttribute("aria-label", eject.title);
   if (cfg.provider === "browser" && eject.hidden) $("gpuStats").hidden = true;
