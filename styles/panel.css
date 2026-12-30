@@ -483,11 +483,11 @@ small {
 [hidden] {
   display: none !important;
 }
-#gpu select,
-#gpu input {
+:is(#gpu, #gpuAdvanced) select,
+:is(#gpu, #gpuAdvanced) input {
   max-width: 100%;
 }
-#gpu button {
+:is(#gpu, #gpuAdvanced) button {
   margin: 4px 0;
 }
 #gpuDownload {
@@ -1470,9 +1470,13 @@ footer:has(#pastedText:not(:empty)) #input {
 }
 
 /* Per-model generation controls inside Connection. */
-details.sampling { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin-top: 10px; }
-details.sampling[hidden] { display: none; }
-details.sampling > summary { cursor: pointer; font-weight: 600; }
+details.gpu-section > summary small {
+  display: inline; margin: 0 0 0 4px; font-size: 11px; font-weight: 400; opacity: .8;
+}
+details.gpu-section { overflow-wrap: anywhere; }
+details.gpu-section, details.sampling { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin-top: 10px; }
+details.gpu-section[hidden], details.sampling[hidden] { display: none; }
+details.gpu-section > summary, details.sampling > summary { cursor: pointer; font-weight: 600; }
 details.sampling > select { width: 100%; margin: 8px 0 4px; }
 details.sampling > small { display: block; opacity: .8; margin-bottom: 8px; }
 details.sampling .sampling-row {

@@ -171,6 +171,10 @@ export function settings(cfg, onSave) {
   const extra = extraSettings(cfg);
   const options = $("options");
   const gpu = webgpu(cfg, fields);
+  form.addEventListener("invalid", event => {
+    for (const group of form.querySelectorAll("details"))
+      if (group.contains(event.target)) group.open = true;
+  }, true);
   const sampler = samplingEditor($("sampling"), tr, () => ({
     provider: fields.provider.value,
     model: fields.provider.value === "browser" ? $("gpuModel").value : fields.model.value,

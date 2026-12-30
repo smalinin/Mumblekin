@@ -130,6 +130,15 @@ Exports exclude chats, attachments, API key fields, Chrome permissions, trusted 
 
 New and replaced JS tools arrive disabled with network and page access off. The extension checks syntax without running the code. Review the code before enabling each tool. Importing built-in tool choices disables sandbox networking and clears trusted domains. Importing model settings or built-in tool choices resets stored page-reading grants. On a new device, enter your API key and reselect local model files.
 
+## WebGPU settings
+
+Select Browser WebGPU under **Connection**. The model, source, main file picker and VRAM estimate remain visible. Expand a heading to change its settings.
+
+- **Memory and context** includes context size, maximum output, KV format and estimated cache size. The heading shows the effective KV format even in Auto mode.
+- **Reasoning** includes Thinking or effort level, token budget and reasoning reuse. The heading reflects the budget after applying the output limit.
+- **Sampling parameters** selects Auto or manual overrides for the current Thinking mode.
+- **Advanced settings** includes streaming interval, Vision and projector files for supported models, local file links and model cache management.
+
 ## Sampling parameters
 
 Choose a Local LLM or Browser WebGPU model, then open **Settings → Connection → Sampling parameters**. **Auto** uses the local server defaults or the WebGPU model profile. An Auto field leaves that value to the runtime.

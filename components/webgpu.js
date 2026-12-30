@@ -141,15 +141,18 @@ export function webgpu(cfg, fields) {
     }
     const gib =
       estimatedVramMiB(model, +context.value, kv.value, p.miniVision ? entry.projector : null) / 1024;
-    $("gpuSize").textContent =
-      "VRAM ≈ " +
-      gib.toFixed(2) +
-      " GiB · KV ≈ " +
-      Math.round(kvCacheMiB(model, +context.value, kv.value)) +
-      " MiB";
+    $("gpuSize").textContent = "VRAM ≈ " + gib.toFixed(2) + " GiB";
+    $("gpuKVSize").textContent = "KV ≈ " + Math.round(kvCacheMiB(model, +context.value, kv.value)) + " MiB";
+    $("gpuMemorySummary").textContent = context.value + "K · " + pretty(browserKVCache(model, kv.value));
     budget.closest("label").hidden = !p.miniThinking;
     custom.closest("label").hidden = custom.disabled = !p.miniThinking || budget.value !== "custom";
     const limit = reasoningBudget(p.miniBudget, p.miniMaxTokens);
+    const off = tr("Off", "Выкл.");
+    const level = p.miniEffort || tr("On", "Вкл.");
+    const tokens = limit && limit % 1024 === 0 ? limit / 1024 + "K" : limit || "Auto";
+    $("gpuReasoningSummary").textContent = p.miniThinking ? level + " · " + tokens : off;
+    $("gpuAdvancedSummary").textContent = (p.miniStreamSeconds ? p.miniStreamSeconds + tr(" s", " с") : off) +
+      (p.miniVision ? " · Vision" : "");
     $("gpuBudgetInfo").hidden = !p.miniThinking;
     $("gpuBudgetInfo").textContent = limit
       ? tr("Thinking up to ", "Рассуждения до ") + limit + tr(" of ", " из ") + p.miniMaxTokens
@@ -192,7 +195,7 @@ export function webgpu(cfg, fields) {
     profiles[model] = profile();
     show(picker.value);
   };
-  for (const control of [kv, context, thinking, effort, file, output]) control.onchange = refresh;
+  for (const control of [kv, context, thinking, effort, file, output, $("gpuStream")]) control.onchange = refresh;
   keep.onchange = vision.onchange = source.onchange = () => {
     refresh();
     refreshCache();
@@ -234,9 +237,10 @@ export function webgpu(cfg, fields) {
     $("saveOnly").hidden = !on;
     $("saveOnly").disabled = !on;
     $("server").hidden = on;
-    $("gpu").hidden = !on;
+    $("gpu").hidden = $("gpuAdvanced").hidden = !on;
     for (const node of $("server").querySelectorAll("input,button")) node.disabled = on;
-    for (const node of $("gpu").querySelectorAll("input,select,button")) node.disabled = !on;
+    for (const group of [$("gpu"), $("gpuAdvanced")])
+      for (const node of group.querySelectorAll("input,select,button")) node.disabled = !on;
     for (const name of ["context", "max_tokens", "reasoning", "stream"]) {
       fields[name].closest("label").hidden = on;
       fields[name].disabled = on;
@@ -295,8 +299,10 @@ export function webgpu(cfg, fields) {
       (!projector ||
         projector.size !== browserModels[model].projector.size ||
         (await projector.slice(0, 4).text()) !== "GGUF")
-    )
+    ) {
+      $("gpuAdvanced").open = true;
       throw Error(tr("Select the matching mmproj file", "Выберите подходящий файл mmproj"));
+    }
     if (fromFile()) {
       if (browserModels[model].ple && (!table || table.size !== browserModels[model].ple.size ||
           (await table.slice(0, 8).text()) !== "TARKH001"))
@@ -309,6 +315,7 @@ export function webgpu(cfg, fields) {
         );
       await rememberLinks(model, files);
       if (p.miniCacheLocal) {
+        $("gpuAdvanced").open = true;
         ++lookup;
         try {
           await cacheLocalFiles(model, { file: input, ple: table, projector }, percent => {
