@@ -1280,7 +1280,10 @@ try {
   await panel.waitForFunction(() => document.querySelector("#gpuCache").textContent.length > 0);
   assert.match(await panel.innerText("#gpuCache"), /Not cached/);
   assert.match(await panel.innerText("#gpuKV option:first-child"), /Q4_0/);
+  assert.ok(await panel.isHidden("#gpuCacheLocal"));
   await panel.selectOption("#gpuSource", "file");
+  assert.equal(await panel.isChecked("#gpuCacheLocal"), false);
+  await panel.check("#gpuCacheLocal");
   await panel.setInputFiles("#gpuFile", {
     name: "short.gguf",
     mimeType: "application/octet-stream",
@@ -1336,6 +1339,12 @@ try {
   await panel.click("#saveOnly");
   await panel.waitForSelector("#options", { state: "hidden" });
   assert.equal(await panel.evaluate(() => jobs.length), 0);
+  assert.equal(await panel.evaluate(async () => {
+    const { localFiles } = await import("./lib/wllama/local-cache.js");
+    const { browserModels } = await import("./lib/wllama/minicpm-model.js");
+    const id = "Nanbeige4.3-3B-Q6_K";
+    return (await localFiles(id, browserModels[id], false)).file.text();
+  }), "GGUF");
   assert.match(await panel.innerText("#status"), /first request/);
   await click("settings");
   await panel.click("#config .primary");
