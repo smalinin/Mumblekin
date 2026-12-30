@@ -54,6 +54,7 @@ export function webgpu(cfg, fields) {
       miniKVCache: kv.value,
       miniStreamSeconds: $("gpuStream").value,
       miniThinking: thinking.checked,
+      miniPreserve: $("gpuPreserve").value,
       miniEffort: effort.value,
       miniSource: source.value,
       miniVision: vision.checked,
@@ -138,6 +139,7 @@ export function webgpu(cfg, fields) {
     effort.value = p.miniEffort || "";
     $("gpuStream").value = p.miniStreamSeconds;
     thinking.checked = p.miniThinking;
+    $("gpuPreserve").value = p.miniPreserve;
     output.value = p.miniOutputOverride || "";
     refresh();
     refreshCache();
@@ -199,7 +201,7 @@ export function webgpu(cfg, fields) {
       profiles = { ...cfg.profiles };
       model = null;
       picker.replaceChildren(
-        ...Object.entries(browserModels).map(([id, m]) => new Option(m.label + " - " + format(m.size + (m.ple?.size ?? 0)), id)),
+        ...Object.entries(browserModels).sort(([, a], [, b]) => b.rating - a.rating).map(([id, m]) => new Option(m.label + " - " + format(m.size + (m.ple?.size ?? 0)), id)),
       );
       $("gpuHardware").textContent = "";
       toggle();

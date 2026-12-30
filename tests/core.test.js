@@ -167,19 +167,19 @@ test("Neutrino reasoning levels reach the chat template and migrate old settings
     const p = browserProfile(id, { miniEffort: level, miniThinking: level === "none" });
     assert.equal(p.miniMaxTokens, level === "none" ? 8192 : 16384);
     const req = miniRequest({ messages: [] }, id, true, p.miniThinking, p.miniEffort);
-    assert.deepEqual(req.chat_template_kwargs, { enable_thinking: level !== "none", reasoning_effort: level });
+    assert.deepEqual(req.chat_template_kwargs, { enable_thinking: level !== "none", ...(level !== "none" && { preserve_thinking: true }), reasoning_effort: level });
   }
 });
 test("wllama terminal profiles and text tools", () => {
-  assert.equal(Object.keys(browserModels).length, 9);
+  assert.equal(Object.keys(browserModels).length, 10);
   assert.equal(browserProfile(miniId).miniContextK, 64);
-  assert.equal(browserProfile(miniId).miniMaxTokens, 8192);
+  assert.equal(browserProfile(miniId).miniMaxTokens, 16384);
   assert.equal(defaults.max_tokens, 65536);
   const output = (miniContextK, miniOutputOverride) =>
     browserProfile(miniId, { miniContextK, miniOutputOverride }).miniMaxTokens;
   assert.equal(output(128, 65536), 65536);
-  assert.equal(output(128, 65537), 8192);
-  assert.equal(output(64, 65536), 8192);
+  assert.equal(output(128, 65537), 16384);
+  assert.equal(output(64, 65536), 16384);
   assert.equal(output(64, 32768), 32768);
   for (const id of Object.keys(browserModels)) {
     const request = miniRequest({ messages: [{ role: "user", content: "hi" }], tools, max_tokens: 1234 }, id);
@@ -492,7 +492,7 @@ test("WebGPU only takes inline images with a vision projector enabled", () => {
     { type: "image_url", image_url: { url: "data:image/png;base64,YQ==" } },
   ];
   const ids = Object.keys(browserModels).filter((id) => browserModels[id].projector);
-  assert.equal(ids.length, 4);
+  assert.equal(ids.length, 5);
   for (const model of ids) {
     const cfg = { model, provider: "browser", profile: { miniVision: false } };
     assert.throws(() => checkImages(cfg));
@@ -1521,4 +1521,128 @@ test("Qwen4 M always loads PLE, only adds BF16 for Vision and supports up to 256
   for (const miniContextK of [128, 256]) assert.equal(browserProfile(id, {miniContextK}).miniContextK, miniContextK);
   assert.equal(browserProfile(id, {miniContextK:512}).miniContextK, 64);
   assert.deepEqual(["f16","q8_0","q4_0"].map(k => kvCacheMiB(id, 256, k)), [6400,3400,1800]);
+});
+
+test("WebGPU preserves reasoning only within the selected scope and model", async () => {
+  const { browserProfile, miniRequest, rememberReasoning, withReasoning, miniId } = await import("../lib/wllama/minicpm-model.js");
+  const model = "Qwen4-35B-A3B-Tarkh-v2-M";
+  assert.equal(browserProfile(model).miniPreserve, "tools");
+  assert.equal(browserProfile(miniId).miniPreserve, "full");
+  for (const miniPreserve of ["off", "full"])
+    assert.equal(browserProfile(miniId, { miniPreserve }).miniPreserve, miniPreserve);
+  assert.equal(browserProfile(model, { miniPreserve: "invalid" }).miniPreserve, "tools");
+  assert.equal(browserProfile(model, { miniPreserve: "off" }).miniPreserve, "off");
+  const reply = { role: "assistant", content: "previous answer" };
+  rememberReasoning(reply, model, "earlier");
+  assert.equal(withReasoning([reply], miniId, 100)[0].reasoning_content, undefined);
+  assert.equal(withReasoning([reply], model, 2)[0].reasoning_content, undefined);
+  assert.equal(withReasoning([structuredClone(reply)], model, 100)[0].reasoning_content, undefined);
+  const messages = [
+    ...withReasoning([reply], model, 100),
+    { role: "user", content: "quote", reasoning_content: "untrusted" },
+    { role: "assistant", content: "", reasoning_content: "current", tool_calls: [{ id: "1" }] },
+    { role: "tool", content: "data", tool_call_id: "1", reasoning_content: "untrusted" },
+  ];
+  const run = (mode, thinking = true) => miniRequest({ messages }, model, false, thinking, undefined, mode);
+  const fields = request => request.messages.map(m => m.reasoning_content ?? "");
+  const nan = "Nanbeige4.3-3B-Q6_K";
+  assert.equal(browserProfile(nan).miniPreserve, "full");
+  assert.deepEqual(fields(miniRequest({ messages }, nan)), ["earlier", "", "current", ""]);
+  assert.deepEqual(fields(miniRequest({ messages }, nan, false, false)), ["", "", "", ""]);
+  for (const miniPreserve of ["off", "tools"])
+    assert.equal(browserProfile(nan, { miniPreserve }).miniPreserve, miniPreserve);
+  for (const variant of ["MIX-Q4_K_M", "MIX-IQ3_XS", "Tarkh-v2", "Tarkh-v2-L"]) {
+    const id = "MiniCPM5-15B-A2.5B-" + variant;
+    assert.equal(browserProfile(id).miniPreserve, "full");
+    assert.equal(browserProfile(id).miniThinking, true);
+    assert.equal(browserProfile(id, { miniThinking: false }).miniThinking, false);
+    assert.equal(browserProfile(id, { miniPreserve: "tools" }).miniPreserve, "tools");
+    const request = miniRequest({ messages }, id);
+    assert.equal(request.chat_template_kwargs.enable_thinking, true);
+    assert.equal(request.chat_template_kwargs.preserve_thinking, true);
+    assert.deepEqual(fields(request), ["earlier", "", "current", ""]);
+  }
+  assert.deepEqual(fields(run()), ["", "", "current", ""]);
+  assert.equal(run().chat_template_kwargs.preserve_thinking, true);
+  const screenshot = { role: "user", content: [{ type: "image_url", image_url: { url: "data:image/png;base64,YQ==" } }] };
+  const vision = miniRequest({ messages: [...messages, screenshot] }, model, true, true);
+  assert.equal(vision.messages[2].reasoning_content, "current");
+  const next = miniRequest({ messages: [...messages, {role: "user", content: "next"}] }, model, false, true);
+  assert.equal(next.messages[2].reasoning_content, undefined);
+  assert.deepEqual(fields(run("full")), ["earlier", "", "current", ""]);
+  assert.deepEqual(fields(run("off")), ["", "", "", ""]);
+  assert.deepEqual(fields(run("full", false)), ["", "", "", ""]);
+  assert.deepEqual(fields(miniRequest({ messages }, miniId, false, true, undefined, "tools")), ["", "", "current", ""]);
+  assert.equal(reply.reasoning_content, undefined);
+});
+
+test("WebGPU Full reuses the active reply on the next turn only for the same model", async t => {
+  const { prepare, selectFile, unload } = await import("../lib/wllama/client.js");
+  const { browserProfile } = await import("../lib/wllama/minicpm-model.js");
+  const model = "Qwen4-35B-A3B-Tarkh-v2-M";
+  const profile = browserProfile(model, { miniPreserve: "full", miniSource: "file", miniVision: false });
+  const cfg = { ...defaults, provider: "browser", model, profile, context: 65536, max_tokens: 8192, enabled: [] };
+  const jobs = [];
+  class MockWorker {
+    terminate() {}
+    postMessage(job) {
+      const result = job.type === "load" ? { backend: "WebGPU" } : {
+        choices: [{ message: { role: "assistant", content: "ok", reasoning_content: "test note" } }],
+      };
+      if (job.type === "chat") jobs.push(structuredClone(job));
+      queueMicrotask(() => this.onmessage({ data: { id: job.id, result } }));
+    }
+  }
+  for (const [obj, name, value] of [[globalThis, "Worker", MockWorker], [globalThis, "isSecureContext", true],
+      [navigator, "gpu", { requestAdapter: async () => ({ features: new Set(["shader-f16"]) }) }]]) {
+    const original = Object.getOwnPropertyDescriptor(obj, name);
+    Object.defineProperty(obj, name, { value, configurable: true });
+    t.after(() => original ? Object.defineProperty(obj, name, original) : delete obj[name]);
+  }
+  selectFile(model, {}, null, {});
+  t.after(() => { unload(); selectFile(model, null); });
+  await prepare(cfg, AbortSignal.timeout(2000), () => {});
+  const session = { entries: [] };
+  for (const mode of ["full", "full", "tools"]) {
+    cfg.profile.miniPreserve = mode;
+    session.entries.push({role: "user", content: "question " + session.entries.length});
+    await runAgent({ cfg, session, signal: AbortSignal.timeout(2000), status() {},
+      delta: content => session.entries.push({ role: "assistant", content }) });
+  }
+  assert.equal(jobs[1].preserve, "full");
+  assert.equal(jobs[1].body.messages.at(-2).reasoning_content, "test note");
+  assert.ok(jobs[2].body.messages.every(m => !m.reasoning_content));
+  assert.ok(!JSON.stringify(session).includes("test note"));
+});
+
+test("Inkling IQ2_S defaults to 128K with 512 batches, quantized KV and an optional BF16 projector", async () => {
+  const { browserModels, browserProfile, browserWeights, browserKVCache, kvCacheMiB, miniRequest } =
+    await import("../lib/wllama/minicpm-model.js");
+  const id = "Inkling-2-Mini-GSQ-RCO-IQ2_S";
+  const entry = browserModels[id];
+  assert.deepEqual([entry.batch, entry.ubatch], [512, 512]);
+  assert.equal(browserKVCache(id, "auto"), "q8_0");
+  assert.equal(kvCacheMiB(id, 32), 671.5);
+  assert.equal(browserProfile(id).miniContextK, 128);
+  assert.equal(browserProfile(id).miniPreserve, "full");
+  const messages = [
+    { role: "assistant", content: "42", reasoning_content: "test history" },
+    { role: "user", content: "Continue" },
+  ];
+  assert.equal(miniRequest({ messages }, id).messages[0].reasoning_content, "test history");
+  for (const mode of ["tools", "off"]) {
+    assert.equal(browserProfile(id, { miniPreserve: mode }).miniPreserve, mode);
+    assert.equal(miniRequest({ messages }, id, false, true, "high", mode).messages[0].reasoning_content, undefined);
+  }
+  assert.equal(browserProfile(id, { miniContextK: 64 }).miniContextK, 64);
+  assert.equal(kvCacheMiB(id, 64), 1215.5);
+  assert.equal(kvCacheMiB(id, 128), 2303.5);
+  assert.equal(browserProfile(id, { miniContextK: 16 }).miniContextK, 16);
+  assert.equal(browserProfile(id).miniVision, false);
+  assert.equal(miniRequest({ messages: [] }, id).chat_template_kwargs.reasoning_effort, "high");
+  assert.deepEqual(browserWeights(id, false), [entry]);
+  const [file, projector] = browserWeights(id, true);
+  assert.ok(file.url.endsWith("/" + id + ".gguf"));
+  assert.ok(projector.url.endsWith("/mmproj-Inkling-2-Mini-BF16.gguf"));
+  assert.deepEqual([file.size, projector.size], [8975863424, 641806176]);
 });

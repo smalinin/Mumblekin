@@ -342,6 +342,14 @@
                   </select>
                 </label>
                 <label><input id="gpuThink" type="checkbox" />Thinking</label>
+                <label><span data-i="Reuse reasoning|Повторное использование рассуждений"></span>
+                  <select id="gpuPreserve">
+                    <option value="off" data-i="Off|Выкл."></option>
+                    <option value="tools" data-i="Tool calls · current request|Вызовы инструментов · текущий запрос"></option>
+                    <option value="full" data-i="Full · current chat in memory|Полностью · открытый чат в памяти"></option>
+                  </select>
+                  <small data-i="Requires Thinking and template support. Full uses more context.|Нужны Thinking и поддержка шаблоном модели. Полный режим расходует больше контекста."></small>
+                </label>
                 <label
                   ><span data-i="Max output|Макс. вывод"></span><input type="number" id="gpuOutput" min="64"
                 /></label>

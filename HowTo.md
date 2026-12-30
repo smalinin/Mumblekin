@@ -134,12 +134,20 @@ New and replaced JS tools arrive disabled with network and page access off. The 
 
 1. Choose **Settings → Connection → Browser WebGPU · wllama**. This mode needs no model server, API key or CORS setup. Click **Check WebGPU**. A hardware adapter with `shader-f16` support is required. Check `chrome://gpu` for diagnostics.
 2. Select a model and source. For **Hugging Face**, allow the download hosts on the first save. The extension downloads weights into its own browser profile storage, separate from the terminal cache. The browser may evict them when storage runs low. For a **local file**, choose the matching GGUF or Tarkh file. The extension checks its exact size and signature. Reselect it after closing the panel or reloading the extension.
-3. Check the VRAM estimate for your context length and KV cache. The extension cannot measure available memory. Try 8K or 16K to reduce usage. Thinking and output limits are saved per model. Leave the output field blank for Auto. MiniCPM5 defaults to a 64K context and 8,192 output tokens.
+3. Check the VRAM estimate for your context length and KV cache. The extension cannot measure available memory. Try 8K or 16K to reduce usage. Thinking and output limits are saved per model. Leave the output field blank for Auto. MiniCPM5 defaults to Thinking on, a 64K context and 16,384 output tokens.
 4. Click **Save and load**. A progress indicator above the composer shows percentages and file sizes. The extension loads the model into GPU memory and warms it up. Wait for **Model ready**. **Save only** defers loading until the first request. The answer appears when generation finishes. The red square stops the worker and releases it. After a response, click **Unload** or close the panel to release VRAM. Clearing the disk cache is a separate action.
+
+**[Inkling 2 Mini IQ2_S](https://huggingface.co/ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF/tree/main)** (8.98 GB) loads from Hugging Face or the local file `Inkling-2-Mini-GSQ-RCO-IQ2_S.gguf`. For images, enable Vision and use `mmproj-Inkling-2-Mini-BF16.gguf` (0.64 GB). Vision is off by default. The default profile uses High reasoning, a 128K context and Q8_0 KV cache. Both `n_batch` and `n_ubatch` are set to 512. The runtime can reduce the internal microbatch to fit working memory. Saved context settings take precedence.
 
 **[Qwen4-35B-A3B (Tarkh-v2-M)](https://huggingface.co/RTorney/Qwen4-35B-A3B-Tarkh-Mobile-v2)** supports contexts up to 256K. Start with 64K, Auto (Q8_0) KV cache and Thinking on. With Thinking off the model may repeat tool calls. Verify calculations.
 
 For local loading, select `Qwen4-35B-A3B-Tarkh-v2-M.tarkh` and the required `qwen4_ple.tarkh` in separate fields. Together they use 13.98 GB of disk space. The PLE table uses about 5.1 GiB of system RAM. For images also select [mmproj-BF16.gguf](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/blob/main/mmproj-BF16.gguf) (0.90 GB). The Hugging Face source downloads the required files automatically. DFlash is disabled.
+
+**Reuse reasoning** is saved per WebGPU model. It requires Thinking and a compatible model template.
+
+- **Off**. The model receives the conversation and tool calls without previous reasoning.
+- **Tool calls** (default except for Inkling 2 Mini, Nanbeige4.3 and MiniCPM5) includes reasoning from the current request when returning tool results to the model. A new question starts a new cycle.
+- **Full** (default for Inkling 2 Mini, Nanbeige4.3 and all MiniCPM5 variants) also reuses reasoning from completed replies by the same model in the open chat. Enable it before the conversation. Older blocks are skipped when context is limited. Reloading the app clears this memory. Showing Thinking in the chat is a separate setting.
 
 | Model | Automatic KV format |
 | --- | --- |
@@ -147,7 +155,7 @@ For local loading, select `Qwen4-35B-A3B-Tarkh-v2-M.tarkh` and the required `qwe
 | MiniCPM5-15B (Tarkh-v2) and MiniCPM5-15B (Tarkh-v2-L) | Q8_0 |
 | Gemma 4 E2B and E4B | FP16 |
 | Qwen4-35B-A3B (Tarkh-v2-M) | Q8_0 |
-| Neutrino 2 | Q8_0 |
+| Inkling 2 Mini IQ2_S, Neutrino 2 | Q8_0 |
 | Nanbeige4.3 Q6_K | Q4_0 |
 
 **WebGPU streaming** in model settings updates the chat every 3 seconds by default. Choose 1 or 5 seconds or turn streaming off. The last batch appears as soon as generation ends. Each model retains its own interval. To compare speeds, repeat the same prompt in new chats with identical context size and Thinking settings.
@@ -161,7 +169,9 @@ Streaming updates statistics with each batch of reasoning or reply text. When th
 - **cache** is the fraction of input tokens reused from the KV cache. Hover for cached and total token counts. With Vision enabled, the engine can also reuse matching prompt prefixes containing images.
 - The figures cover the latest model call, including intermediate tool steps. A dash means no data is available.
 
-Use the E2B Vision module (0.99 GB) from the E2B repository with Gemma 4 E2B (3.11 GB). Its rating is preliminary. The assistant supports text, six core tools, optional automation and enabled custom tools. Vision is available for Qwen4, Gemma 4 E2B, E4B and Neutrino 2. Local generation processes chat content inside the browser. Search and Web Fetch still contact external sites with your approval.
+The preliminary WebGPU rating (★, out of 5) uses eight prompts in Terminal at 64K. Tool use accounts for 25%, calculations 20%, follow-up answers 20%, Russian 10%, generation speed 10%, KV cache reuse 5% and reliable completion 10%. The test used simulated market data on an RTX 4090. It did not assess Vision. Check calculations independently.
+
+Use the E2B Vision module (0.99 GB) from the E2B repository with Gemma 4 E2B (3.11 GB). The assistant supports text, six core tools, optional automation and enabled custom tools. Vision is available for Inkling 2 Mini, Qwen4, Gemma 4 E2B, E4B and Neutrino 2. Local generation processes chat content inside the browser. Search and Web Fetch still contact external sites with your approval.
 
 ## Maya
 
@@ -235,7 +245,7 @@ Paste with Ctrl+V, drag a file onto the panel or click **+**. Attach up to four 
 The camera captures the visible page area. If needed, click the extension icon on the tab to grant access. Drag to crop or keep the full frame. Check for private information before clicking **Add**.
 
 - For server models, click **Load models** and save. The extension checks input format metadata. If the server omits it, enable Vision manually only if you know the model accepts images. The choice is stored per API address and model name. Explicit server restrictions cannot be overridden.
-- For Browser WebGPU, enable Vision on Qwen4, Gemma 4 E2B, E4B or Neutrino 2. Hugging Face downloads the matching `mmproj` with the model. For local inference from disk, select the model files and projector. The Vision checkbox has a link to the matching module.
+- For Browser WebGPU, enable Vision on Inkling 2 Mini, Qwen4, Gemma 4 E2B, E4B or Neutrino 2. Hugging Face downloads the matching `mmproj` with the model. For local inference from disk, select the model files and projector. The Vision checkbox has a link to the matching module.
 - The extension checks image support on attachment and again before sending. Images go to the selected model for the current request, including tool steps. Attach them again for analysis in another message. Regular chats keep copies in IndexedDB. Markdown exports embed the image data. Context estimates allow roughly 1,024 tokens per image.
 
 ## Commands and context usage
@@ -248,7 +258,7 @@ Type `/` at the beginning of a message. The menu filters as you type. Select wit
 | `/remember text` | Review a new memory note before saving. |
 | `/skill` or `/skill name` | Manage skills or select one for the next request. |
 | `/compress` | Ask the model to summarize older messages. |
-| `/reasoning` | Choose and save a reasoning level. Neutrino 2 on WebGPU accepts `none`, `minimal`, `low`, `medium` (default), `high`, `xhigh` and `max`. Other WebGPU models use `on` and `off`. Servers use the configured levels and `default`. |
+| `/reasoning` | Choose and save a reasoning level. Neutrino 2 and Inkling 2 Mini on WebGPU accept `none`, `minimal`, `low`, `medium` (Neutrino default), `high` (Inkling default), `xhigh` and `max`. Other WebGPU models use `on` and `off`. Servers use the configured levels and `default`. |
 | `/tools reset` | Clear the chat’s loaded tools without calling the model. |
 | `/tab` | Show text from the active tab. |
 | `/search query` | Find links with the selected search engine. |
