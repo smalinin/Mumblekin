@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import { clearToolHistory } from "./lib/ai/tool-history.js";
-import { statsTitle } from "./lib/ai/stats.js";
+import { statsTitle, streamContext } from "./lib/ai/stats.js";
 import { ask } from "./components/confirmation.js";
 import { attachHowTo } from "./components/howto.js";
 import { scheduler } from "./components/scheduler.js";
@@ -178,7 +178,7 @@ function message(entry, preview = entry.content) {
   update();
   return { body, update, block };
 }
-let live;
+let live, promptUsage;
 function meter() {
   const draft = blocks.value().trimStart();
   const stats =
@@ -721,12 +721,10 @@ async function send(replay) {
       view.body.classList.add("ai-streaming");
     }
     reply.content += text;
-    if (live) live.used += new TextEncoder().encode(text).length / 3;
     if (!timer)
       timer = setTimeout(() => {
         timer = null;
         const stick = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 100;
-        meter();
         view.update();
         if (stick) scroll();
       }, 90);
@@ -795,11 +793,17 @@ async function send(replay) {
       propose: allowProposal ? notebook.propose : undefined,
       web,
       trace,
-      onStats: showStats,
+      onStats(stats, streaming) {
+        showStats(stats, streaming);
+        if (streaming && promptUsage && !stats.summary) {
+          live = streamContext(promptUsage, stats);
+          meter();
+        }
+      },
       onRoute: toolCount,
       manual,
       onContext(stats) {
-        live = stats;
+        promptUsage = live = stats;
         meter();
       },
       discard() {
@@ -876,7 +880,7 @@ async function send(replay) {
   } finally {
     tab?.close();
     session.pending = false;
-    live = null;
+    promptUsage = live = null;
     controller = null;
     toolCount();
     meter();

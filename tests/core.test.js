@@ -1295,7 +1295,7 @@ test("WebGPU reports live timings with existing thought and text batches, then u
       for (const ms of [100, 3000, 6000, 6500]) {
         time = ms;
         onData({
-          choices: [{ delta: ms <= 3000 ? { reasoning_content: "a" } : { content: "b" },
+          choices: [{ delta: ms <= 3000 ? { reasoning_content: "a" } : { content: "bb" },
             finish_reason: ms === 6500 ? "stop" : null }],
           timings: { prompt_n: 25, cache_n: 75, prompt_ms: 100, predicted_per_second: ms / 100 },
         });
@@ -1305,6 +1305,9 @@ test("WebGPU reports live timings with existing thought and text batches, then u
   const result = await generate(runtime, {}, 3, batch => batches.push(batch), new AbortController().signal);
   assert.equal(batches.length, 3);
   assert.equal(batches[0].thinking, "aa");
+  assert.equal(batches[0].stats.estimatedTokens, true);
+  assert.equal(batches[0].stats.output, 1);
+  assert.equal(batches[1].stats.output, 2);
   assert.equal(batches[0].stats.pp, 250);
   assert.equal(batches[0].stats.cache, 75);
   assert.equal(batches[0].stats.tg, 30);
@@ -1709,4 +1712,17 @@ test("Retired MiniCPM5 Tarkh v2-L switches to v2 and keeps the local source", as
   assert.equal(result.profile.miniModel, id);
   assert.equal(result.profile.miniSource, "file");
   assert.equal(result.profile.miniContextK, 128);
+});
+
+test("live context counts reasoning once, then switches to cumulative model counts", async () => {
+  const { streamContext } = await import("../lib/ai/stats.js");
+  const input = { used: 300, capacity: 1000 };
+  const approx = streamContext(input, { output: 45, estimatedTokens: true });
+  assert.equal(approx.used, 345);
+  assert.equal(approx.estimated, true);
+  assert.deepEqual(streamContext(input, { total: 250, output: 100 }),
+    { used: 350, capacity: 1000, percent: 35, estimated: false });
+  assert.equal(streamContext(input, { total: 250, steps: 199 }).used, 450);
+  assert.equal(streamContext(input, { output: 10 }).used, 310);
+  assert.equal(input.used, 300);
 });
