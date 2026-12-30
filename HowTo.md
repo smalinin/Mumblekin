@@ -130,6 +130,17 @@ Exports exclude chats, attachments, API key fields, Chrome permissions, trusted 
 
 New and replaced JS tools arrive disabled with network and page access off. The extension checks syntax without running the code. Review the code before enabling each tool. Importing built-in tool choices disables sandbox networking and clears trusted domains. Importing model settings or built-in tool choices resets stored page-reading grants. On a new device, enter your API key and reselect local model files.
 
+## Sampling parameters
+
+Choose a Local LLM or Browser WebGPU model, then open **Settings → Connection → Sampling parameters**. **Auto** uses the local server defaults or the WebGPU model profile. An Auto field leaves that value to the runtime.
+
+Select **Custom** and move a slider or enter a number. This checks the parameter automatically. Uncheck it to restore just that default. **Reset to Auto** clears the current profile. Save your changes.
+
+- **Temperature** adjusts randomness. **Top P** limits cumulative probability, **Top K** limits the candidate count, and **Min P** sets a threshold relative to the most likely token.
+- Positive **Presence penalty** discourages previously used tokens. **Repetition penalty** above 1 discourages repetition.
+
+Settings exports include these profiles. Each WebGPU model has separate Thinking ON and OFF profiles. Local servers using the same model ID share a profile. If a server rejects a parameter, uncheck it or return to Auto.
+
 ## Browser WebGPU with wllama
 
 1. Choose **Settings → Connection → Browser WebGPU · wllama**. This mode needs no model server, API key or CORS setup. Click **Check WebGPU**. A hardware adapter with `shader-f16` support is required. Check `chrome://gpu` for diagnostics.

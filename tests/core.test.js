@@ -582,6 +582,7 @@ test("portable settings preserve edits and exclude credentials, grants and runti
     key: "secret",
     role: "research",
     rolePrompts: { research: "Compare sources." },
+    samplingProfiles: { "local:m": { top_k: 35 }, "on:x": { temperature: 0.3 } },
     pageGrants: ["secret"],
     jsDomains: "secret",
     pageTools: ["get_forms"],
@@ -592,6 +593,7 @@ test("portable settings preserve edits and exclude credentials, grants and runti
   const text = JSON.stringify(settingsFile(data));
   assert.doesNotMatch(text, /secret|pageAccess|jsDomains|jsNetwork/);
   const saved = parseSettings(JSON.parse(text));
+  assert.deepEqual(saved.models.samplingProfiles, cfg.samplingProfiles);
   assert.deepEqual(saved.prompts, collection);
   assert.equal(saved.switches.routerMode, "hybrid");
   assert.equal(saved.switches.routerRemember, true);
@@ -1768,4 +1770,38 @@ test("WebGPU reasoning budget is optional, per model and bounded by each request
   assert.ok(!("reasoning_budget_tokens" in request(8192, false)));
   assert.ok(!("reasoning_budget_tokens" in request(0)));
   assert.ok(!("miniBudget" in request(8192)));
+});
+
+test("sampling overrides isolate providers, thinking modes and model names", async () => {
+  const { samplingProfiles, samplingOverrides } = await import("../lib/ai/sampling.js");
+  const profiles = samplingProfiles({
+    "local:m": { temperature: 0, top_k: 12, repeat_penalty: 1.1, min_p: 5, key: "ignored" },
+    "on:m": { top_p: 0.3 }, "off:m": { presence_penalty: -1 }, invalid: {},
+  });
+  const cfg = { model: "m", provider: "local", samplingProfiles: profiles };
+  assert.deepEqual(samplingOverrides(cfg), { temperature: 0, top_k: 12, repeat_penalty: 1.1 });
+  assert.deepEqual(samplingOverrides({ ...cfg, protocol: "anthropic" }), { temperature: 0, top_k: 12 });
+  assert.deepEqual(samplingOverrides({ ...cfg, model: "other" }), {});
+  assert.deepEqual(samplingOverrides({ ...cfg, provider: "openai" }), {});
+  cfg.provider = "browser";
+  assert.deepEqual(samplingOverrides(cfg, true), { top_p: 0.3 });
+  assert.deepEqual(samplingOverrides(cfg, false), { presence_penalty: -1 });
+  const { miniRequest } = await import("../lib/wllama/minicpm-model.js");
+  const r = miniRequest({ messages: [], overrides: samplingOverrides(cfg, true) }, "Qwen4-35B-A3B-Tarkh-v2", false, true);
+  assert.equal(r.top_p, 0.3);
+  assert.equal(r.top_k, 20);
+});
+
+test("local requests send only opted-in sampling parameters", async t => {
+  const { scheduledAnswer } = await import("../lib/ai/agent.js");
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (_, init) => {
+    calls.push(JSON.parse(init.body));
+    return Response.json({ choices: [{ message: { content: "ok" } }] });
+  });
+  const cfg = { provider: "local", model: "m", stream: false, samplingProfiles: { "local:m": { temperature: 0, top_k: 12 } } };
+  await scheduledAnswer(cfg, "hello", new AbortController().signal);
+  assert.equal(calls[0].temperature, 0);
+  assert.equal(calls[0].top_k, 12);
+  assert.ok(!("top_p" in calls[0]));
 });
