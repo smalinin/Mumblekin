@@ -1624,6 +1624,16 @@ test("Inkling IQ2_S defaults to 128K with 512 batches, quantized KV and an optio
   assert.equal(browserKVCache(id, "auto"), "q8_0");
   assert.equal(kvCacheMiB(id, 32), 671.5);
   assert.equal(browserProfile(id).miniContextK, 128);
+  assert.equal(browserProfile(id).miniPreserve, "full");
+  const messages = [
+    { role: "assistant", content: "42", reasoning_content: "test history" },
+    { role: "user", content: "Continue" },
+  ];
+  assert.equal(miniRequest({ messages }, id).messages[0].reasoning_content, "test history");
+  for (const mode of ["tools", "off"]) {
+    assert.equal(browserProfile(id, { miniPreserve: mode }).miniPreserve, mode);
+    assert.equal(miniRequest({ messages }, id, false, true, "high", mode).messages[0].reasoning_content, undefined);
+  }
   assert.equal(browserProfile(id, { miniContextK: 64 }).miniContextK, 64);
   assert.equal(kvCacheMiB(id, 64), 1215.5);
   assert.equal(kvCacheMiB(id, 128), 2303.5);
