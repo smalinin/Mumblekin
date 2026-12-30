@@ -139,9 +139,9 @@
 
 **[Inkling 2 Mini IQ2_S](https://huggingface.co/ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF/tree/main)** (8,98 ГБ) загружается с Hugging Face или из локального файла `Inkling-2-Mini-GSQ-RCO-IQ2_S.gguf`. Для изображений включите Vision и используйте `mmproj-Inkling-2-Mini-BF16.gguf` (0,64 ГБ). По умолчанию Vision выключен. По умолчанию используются уровень рассуждений High, контекст 128K и KV-кеш Q8_0. Параметры `n_batch` и `n_ubatch` равны 512. Движок может уменьшать внутренний микробатч для экономии рабочей памяти. Сохранённый размер контекста имеет приоритет.
 
-**[Qwen4-35B-A3B (Tarkh-v2-M)](https://huggingface.co/RTorney/Qwen4-35B-A3B-Tarkh-Mobile-v2)** поддерживает контекст до 256K. Начните с 64K, KV-кеша Auto (Q8_0) и включённых рассуждений. С выключенным Thinking модель может повторять вызовы инструментов. Проверяйте вычисления.
+**[Qwen4-35B-A3B (Tarkh-v2)](https://huggingface.co/RTorney/Qwen4-35B-A3B-Tarkh-Mobile-v2)** поддерживает контекст до 256K. Начните с 64K, KV-кеша Auto (Q8_0) и включённых рассуждений. Для повторного использования рассуждений выберите **Вызовы инструментов**. Проверяйте вычисления.
 
-При загрузке с диска выберите `Qwen4-35B-A3B-Tarkh-v2-M.tarkh` и обязательный `qwen4_ple.tarkh` в отдельных полях. Вместе они занимают 13,98 ГБ. Таблица PLE занимает около 5,1 ГиБ оперативной памяти. Для изображений дополнительно выберите [mmproj-BF16.gguf](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/blob/main/mmproj-BF16.gguf) (0,90 ГБ). При выборе Hugging Face нужные файлы загружаются автоматически. DFlash не используется.
+При загрузке с диска выберите `Qwen4-35B-A3B-Tarkh-v2.tarkh` и обязательный `qwen4_ple.tarkh` в отдельных полях. Вместе они занимают 14,88 ГБ. Таблица PLE занимает около 5,1 ГиБ оперативной памяти. Для изображений дополнительно выберите [mmproj-BF16.gguf](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/blob/main/mmproj-BF16.gguf) (0,90 ГБ). При выборе Hugging Face нужные файлы загружаются автоматически. DFlash не используется.
 
 **Повторное использование рассуждений** в настройках WebGPU сохраняется отдельно для каждой модели. Нужны включённый Thinking и поддержка со стороны шаблона модели.
 
@@ -154,7 +154,7 @@
 | MiniCPM5 Q4_K_M и IQ3_XS | Q8_0 |
 | MiniCPM5-15B (Tarkh-v2) и MiniCPM5-15B (Tarkh-v2-L) | Q8_0 |
 | Gemma 4 E2B и E4B | FP16 |
-| Qwen4-35B-A3B (Tarkh-v2-M) | Q8_0 |
+| Qwen4-35B-A3B (Tarkh-v2) | Q8_0 |
 | Inkling 2 Mini IQ2_S, Neutrino 2 | Q8_0 |
 | Nanbeige4.3 Q6_K | Q4_0 |
 

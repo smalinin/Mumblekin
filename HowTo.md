@@ -139,9 +139,9 @@ New and replaced JS tools arrive disabled with network and page access off. The 
 
 **[Inkling 2 Mini IQ2_S](https://huggingface.co/ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF/tree/main)** (8.98 GB) loads from Hugging Face or the local file `Inkling-2-Mini-GSQ-RCO-IQ2_S.gguf`. For images, enable Vision and use `mmproj-Inkling-2-Mini-BF16.gguf` (0.64 GB). Vision is off by default. The default profile uses High reasoning, a 128K context and Q8_0 KV cache. Both `n_batch` and `n_ubatch` are set to 512. The runtime can reduce the internal microbatch to fit working memory. Saved context settings take precedence.
 
-**[Qwen4-35B-A3B (Tarkh-v2-M)](https://huggingface.co/RTorney/Qwen4-35B-A3B-Tarkh-Mobile-v2)** supports contexts up to 256K. Start with 64K, Auto (Q8_0) KV cache and Thinking on. With Thinking off the model may repeat tool calls. Verify calculations.
+**[Qwen4-35B-A3B (Tarkh-v2)](https://huggingface.co/RTorney/Qwen4-35B-A3B-Tarkh-Mobile-v2)** supports contexts up to 256K. Start with 64K, Auto (Q8_0) KV cache and Thinking on and **Tool calls** for reasoning history. Verify calculations.
 
-For local loading, select `Qwen4-35B-A3B-Tarkh-v2-M.tarkh` and the required `qwen4_ple.tarkh` in separate fields. Together they use 13.98 GB of disk space. The PLE table uses about 5.1 GiB of system RAM. For images also select [mmproj-BF16.gguf](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/blob/main/mmproj-BF16.gguf) (0.90 GB). The Hugging Face source downloads the required files automatically. DFlash is disabled.
+For local loading, select `Qwen4-35B-A3B-Tarkh-v2.tarkh` and the required `qwen4_ple.tarkh` in separate fields. Together they use 14.88 GB of disk space. The PLE table uses about 5.1 GiB of system RAM. For images also select [mmproj-BF16.gguf](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/blob/main/mmproj-BF16.gguf) (0.90 GB). The Hugging Face source downloads the required files automatically. DFlash is disabled.
 
 **Reuse reasoning** is saved per WebGPU model. It requires Thinking and a compatible model template.
 
@@ -154,7 +154,7 @@ For local loading, select `Qwen4-35B-A3B-Tarkh-v2-M.tarkh` and the required `qwe
 | MiniCPM5 Q4_K_M and IQ3_XS | Q8_0 |
 | MiniCPM5-15B (Tarkh-v2) and MiniCPM5-15B (Tarkh-v2-L) | Q8_0 |
 | Gemma 4 E2B and E4B | FP16 |
-| Qwen4-35B-A3B (Tarkh-v2-M) | Q8_0 |
+| Qwen4-35B-A3B (Tarkh-v2) | Q8_0 |
 | Inkling 2 Mini IQ2_S, Neutrino 2 | Q8_0 |
 | Nanbeige4.3 Q6_K | Q4_0 |
 
