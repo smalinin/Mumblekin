@@ -1510,11 +1510,13 @@ test("optional web limits use saved defaults, accept integer strings and respect
   assert.throws(() => validate(tools, "web_fetch", '{"url":"https://example.org","offset":"1"}'));
 });
 
-test("Qwen4 M always loads PLE, only adds BF16 for Vision and supports up to 256k", async () => {
+test("Qwen4 v2 always loads PLE, only adds BF16 for Vision and supports up to 256k", async () => {
   const { browserProfile, browserWeights, browserKVCache, kvCacheMiB } = await import("../lib/wllama/minicpm-model.js");
-  const id = "Qwen4-35B-A3B-Tarkh-v2-M";
+  const id = "Qwen4-35B-A3B-Tarkh-v2";
   const [main, ple, projector] = browserWeights(id, true);
   assert.deepEqual(browserWeights(id, false), [main, ple]);
+  assert.ok(main.url.endsWith("/" + id + ".tarkh"));
+  assert.equal(main.size, 9438519104);
   assert.ok(ple.url.endsWith("/qwen4_ple.tarkh"));
   assert.ok(projector.url.endsWith("/mmproj-BF16.gguf"));
   assert.equal(browserKVCache(id, "auto"), "q8_0");
@@ -1525,7 +1527,7 @@ test("Qwen4 M always loads PLE, only adds BF16 for Vision and supports up to 256
 
 test("WebGPU preserves reasoning only within the selected scope and model", async () => {
   const { browserProfile, miniRequest, rememberReasoning, withReasoning, miniId } = await import("../lib/wllama/minicpm-model.js");
-  const model = "Qwen4-35B-A3B-Tarkh-v2-M";
+  const model = "Qwen4-35B-A3B-Tarkh-v2";
   assert.equal(browserProfile(model).miniPreserve, "tools");
   assert.equal(browserProfile(miniId).miniPreserve, "full");
   for (const miniPreserve of ["off", "full"])
@@ -1579,7 +1581,7 @@ test("WebGPU preserves reasoning only within the selected scope and model", asyn
 test("WebGPU Full reuses the active reply on the next turn only for the same model", async t => {
   const { prepare, selectFile, unload } = await import("../lib/wllama/client.js");
   const { browserProfile } = await import("../lib/wllama/minicpm-model.js");
-  const model = "Qwen4-35B-A3B-Tarkh-v2-M";
+  const model = "Qwen4-35B-A3B-Tarkh-v2";
   const profile = browserProfile(model, { miniPreserve: "full", miniSource: "file", miniVision: false });
   const cfg = { ...defaults, provider: "browser", model, profile, context: 65536, max_tokens: 8192, enabled: [] };
   const jobs = [];
@@ -1645,4 +1647,19 @@ test("Inkling IQ2_S defaults to 128K with 512 batches, quantized KV and an optio
   assert.ok(file.url.endsWith("/" + id + ".gguf"));
   assert.ok(projector.url.endsWith("/mmproj-Inkling-2-Mini-BF16.gguf"));
   assert.deepEqual([file.size, projector.size], [8975863424, 641806176]);
+});
+
+test("Retired Qwen4 M profiles keep local source and settings without changing remote models", async () => {
+  const { migrateQwenProfile } = await import("../lib/wllama/minicpm-model.js");
+  const id = "Qwen4-35B-A3B-Tarkh-v2";
+  const old = id + "-M";
+  const saved = { miniModel: old, miniContextK: 128, miniSource: "file", miniPreserve: "off" };
+  const migrated = migrateQwenProfile({ provider: "browser", model: old, profiles: { [old]: saved } });
+  assert.equal(migrated.model, id);
+  assert.equal(migrated.profile.miniModel, id);
+  assert.equal(migrated.profile.miniSource, "file");
+  assert.equal(migrated.profile.miniContextK, 128);
+  assert.equal(migrated.profile.miniPreserve, "off");
+  assert.equal(migrated.profiles[old], undefined);
+  assert.equal(migrateQwenProfile({ provider: "local", model: old, browserModel: old }).model, old);
 });

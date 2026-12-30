@@ -965,10 +965,14 @@ async function history() {
   }
   const items = await all();
   if (!items.length) list.append(el("p", tr("No saved chats", "Нет сохранённых диалогов")));
+  const timestamp = new Intl.DateTimeFormat(cfg.lang, { dateStyle: "short", timeStyle: "short", hour12: false });
   for (const item of items) {
     const row = el("div", null, "row"),
-      open = el("button", item.title);
-    open.append(el("small", new Date(item.updated).toLocaleString(cfg.lang) + " · " + item.model));
+      open = el("button"),
+      updated = new Date(item.updated),
+      model = item.model ? " · " + item.model : "";
+    open.title = item.title + "\n" + updated.toLocaleString(cfg.lang) + model;
+    open.append(el("span", item.title), el("small", timestamp.format(updated) + model));
     open.onclick = () => select(item);
     row.append(
       open,
