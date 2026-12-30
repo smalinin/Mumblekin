@@ -1,4 +1,4 @@
-const RUN_OPTIONS={pathConfig:{"wllama.wasm":new URL("./wllama.wasm",import.meta.url).href},nbThread:0,compat:null};
+const RUN_OPTIONS={pathConfig:{"wllama.wasm":new URL("./wllama.wasm",import.meta.url).href},nbThread:Number(self.name),compat:null};
 
 // Firefox resolves WebGPU promises (onSubmittedWorkDone, mapAsync) only on a 100 ms timer: https://bugzilla.mozilla.org/show_bug.cgi?id=1870699
 // A read back of a WebGPU canvas makes Firefox poll the device at once, and the poll also resolves our pending promises.

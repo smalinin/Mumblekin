@@ -1257,8 +1257,11 @@ try {
   await click("settings");
   await panel.selectOption("[name=provider]", "browser");
   assert.ok(await panel.isHidden("#tgSpeed"));
-  assert.equal(await panel.locator("#gpuModel option").count(), 9);
-  for (const label of await panel.locator("#gpuModel option").allTextContents()) {
+  const modelLabels = await panel.locator("#gpuModel option").allTextContents();
+  assert.equal(modelLabels.length, 11);
+  assert.match(modelLabels.at(-2), /^MedGemma 2 E4B UD-Q8_K_XL - /);
+  assert.match(modelLabels.at(-1), /^MedGemma 2 26B-A4B AD-Q4_K_M - /);
+  for (const label of modelLabels.slice(0, -2)) {
     assert.match(label, /^★ [0-5]\.\d .+ - [\d.,]+ (GB|ГБ)$/);
   }
   assert.equal(await panel.locator('#gpuModel option[value="MiniCPM5-15B-A2.5B-Tarkh-v2-L"]').count(), 0);

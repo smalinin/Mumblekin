@@ -3889,9 +3889,9 @@ var ProxyToWorker = class {
       if (this.resources.noWebGPU) {
         moduleCode = 'try{Object.defineProperty(WorkerNavigator.prototype,"gpu",{get:()=>({requestAdapter:async()=>null})});}catch(e){}' + moduleCode;
       }
-      // CoPilot MV3: fixed single-thread WebGPU worker, packaged alongside the WASM.
-      if (this.nbThread !== 0 || this.resources.compat || this.resources.noWebGPU) throw Error("Unsupported wllama worker settings");
-      this.worker = new Worker(new URL("./inference.js", import.meta.url),{type:"module"});
+      // CoPilot MV3: static WebGPU workers, packaged alongside the WASM.
+      if (this.resources.compat || this.resources.noWebGPU) throw Error("Unsupported wllama worker settings");
+      this.worker = new Worker(new URL("./inference.js", import.meta.url),{type:"module",name:String(this.nbThread)});
       this.worker.onmessage = this.onRecvMsg.bind(this);
       this.worker.onerror = (event) => {
         const message = typeof event.message === "string" && event.message ? event.message : "Wllama worker failed";
@@ -3901,10 +3901,7 @@ var ProxyToWorker = class {
       const res = yield this.pushTask({
         verb: "module.init",
         args: [
-          // pthread workers also need the rpc transport
-          new Blob([RPC_TRANSPORT_WORKER_CODE, ";\n", moduleCode], {
-            type: "text/javascript"
-          }),
+          new URL("./pthread.js", import.meta.url).href,
           this.useAsyncFile,
           wasmModule,
           rpc

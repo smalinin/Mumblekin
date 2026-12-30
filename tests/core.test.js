@@ -170,8 +170,21 @@ test("Neutrino reasoning levels reach the chat template and migrate old settings
     assert.deepEqual(req.chat_template_kwargs, { enable_thinking: level !== "none", ...(level !== "none" && { preserve_thinking: true }), reasoning_effort: level });
   }
 });
+test("MedGemma profiles use 128K, Q8 KV and optional BF16 vision without ratings", () => {
+  const ids = ["medgemma-2-E4B-it-UD-Q8_K_XL", "medgemma-2-26B-A4B-it-AD-Q4_K_M"];
+  assert.deepEqual(Object.keys(browserModels).slice(-2), ids);
+  for (const [i, id] of ids.entries()) {
+    const m = browserModels[id];
+    assert.equal(m.rating, undefined);
+    assert.equal(browserProfile(id).miniContextK, 128);
+    assert.equal(browserKVCache(id, "auto"), "q8_0");
+    assert.deepEqual([m.batch, m.ubatch, m.threads], [512, 512, i ? undefined : 6]);
+    assert.ok(m.url.endsWith("/" + id + ".gguf"));
+    assert.ok(m.projector.url.endsWith("BF16.gguf"));
+  }
+});
 test("wllama terminal profiles and text tools", () => {
-  assert.equal(Object.keys(browserModels).length, 9);
+  assert.equal(Object.keys(browserModels).length, 11);
   assert.equal(browserProfile(miniId).miniContextK, 64);
   assert.equal(browserProfile(miniId).miniMaxTokens, 16384);
   assert.equal(defaults.max_tokens, 65536);
@@ -492,7 +505,7 @@ test("WebGPU only takes inline images with a vision projector enabled", () => {
     { type: "image_url", image_url: { url: "data:image/png;base64,YQ==" } },
   ];
   const ids = Object.keys(browserModels).filter((id) => browserModels[id].projector);
-  assert.equal(ids.length, 5);
+  assert.equal(ids.length, 7);
   for (const model of ids) {
     const cfg = { model, provider: "browser", profile: { miniVision: false } };
     assert.throws(() => checkImages(cfg));

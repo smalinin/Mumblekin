@@ -84,8 +84,9 @@ export function webgpu(cfg, fields) {
   function refresh() {
     const entry = browserModels[model],
       p = profile();
-    $("gpuRating").textContent =
-      "★ " + entry.rating.toFixed(1) + " / 5 · " + tr("Terminal rating", "Оценка в терминале");
+    $("gpuRating").textContent = entry.rating == null
+      ? tr(...entry.category)
+      : "★ " + entry.rating.toFixed(1) + " / 5 · " + tr("Terminal rating", "Оценка в терминале");
     $("gpuDownload").href = entry.url + "?download=true";
     $("gpuDownload").textContent =
       tr("Download from Hugging Face", "Скачать с Hugging Face") + " · " + format(entry.size);
@@ -202,8 +203,11 @@ export function webgpu(cfg, fields) {
       model = null;
       picker.replaceChildren(
         ...Object.entries(browserModels)
-          .sort(([, a], [, b]) => b.rating - a.rating)
-          .map(([id, m]) => new Option(`★ ${m.rating.toFixed(1)} ${m.label} - ${format(m.size + (m.ple?.size ?? 0))}`, id)),
+          .sort(([, a], [, b]) => (b.rating ?? -1) - (a.rating ?? -1))
+          .map(([id, m]) => {
+            const prefix = m.rating == null ? "" : `★ ${m.rating.toFixed(1)} `;
+            return new Option(`${prefix}${m.label} - ${format(m.size + (m.ple?.size ?? 0))}`, id);
+          }),
       );
       $("gpuHardware").textContent = "";
       toggle();
