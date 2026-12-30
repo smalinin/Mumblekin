@@ -137,7 +137,12 @@ New and replaced JS tools arrive disabled with network and page access off. The 
 3. Check the VRAM estimate for your context length and KV cache. The extension cannot measure available memory. Try 8K or 16K to reduce usage. Thinking and output limits are saved per model. Leave the output field blank for Auto. MiniCPM5 defaults to Thinking on, a 64K context and 16,384 output tokens.
 4. Click **Save and load**. A progress indicator above the composer shows percentages and file sizes. The extension loads the model into GPU memory and warms it up. Wait for **Model ready**. **Save only** defers loading until the first request. The answer appears when generation finishes. The red square stops the worker and releases it. After a response, click **Unload** or close the panel to release VRAM. Clearing the disk cache is a separate action.
 
-**[Inkling 2 Mini IQ2_S](https://huggingface.co/ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF/tree/main)** (8.98 GB) loads from Hugging Face or the local file `Inkling-2-Mini-GSQ-RCO-IQ2_S.gguf`. For images, enable Vision and use `mmproj-Inkling-2-Mini-BF16.gguf` (0.64 GB). Vision is off by default. The default profile uses High reasoning, a 128K context and Q8_0 KV cache. Both `n_batch` and `n_ubatch` are set to 512. The runtime can reduce the internal microbatch to fit working memory. Saved context settings take precedence.
+**Inkling 2 Mini** is available in two variants. Select Hugging Face or choose the matching local file.
+
+- [Inkling-2-Mini-GSQ-RCO-IQ2_S.gguf](https://huggingface.co/ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF/blob/main/Inkling-2-Mini-GSQ-RCO-IQ2_S.gguf) — 8.98 GB
+- [Inkling-2-Mini-GSQ-RCO-Q2_K_XL.gguf](https://huggingface.co/ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF/blob/main/Inkling-2-Mini-GSQ-RCO-Q2_K_XL.gguf) — 9.79 GB
+
+Both variants have separate profiles and share the same Vision module. To use images, enable Vision and select `mmproj-Inkling-2-Mini-BF16.gguf` (0.64 GB). Vision is off by default. Both profiles default to High reasoning, Full history, a 128K context and Q8_0 KV cache. Both `n_batch` and `n_ubatch` are set to 512. The runtime can reduce the internal microbatch to fit working memory. Saved context settings take precedence.
 
 **[Qwen4-35B-A3B (Tarkh-v2)](https://huggingface.co/RTorney/Qwen4-35B-A3B-Tarkh-Mobile-v2)** supports contexts up to 256K. Start with 64K, Auto (Q8_0) KV cache and Thinking on and **Tool calls** for reasoning history. Verify calculations.
 
@@ -155,7 +160,7 @@ For local loading, select `Qwen4-35B-A3B-Tarkh-v2.tarkh` and the required `qwen4
 | MiniCPM5-15B (Tarkh-v2) and MiniCPM5-15B (Tarkh-v2-L) | Q8_0 |
 | Gemma 4 E2B and E4B | FP16 |
 | Qwen4-35B-A3B (Tarkh-v2) | Q8_0 |
-| Inkling 2 Mini IQ2_S, Neutrino 2 | Q8_0 |
+| Inkling 2 Mini IQ2_S / Q2_K_XL, Neutrino 2 | Q8_0 |
 | Nanbeige4.3 Q6_K | Q4_0 |
 
 **WebGPU streaming** in model settings updates the chat every 3 seconds by default. Choose 1 or 5 seconds or turn streaming off. The last batch appears as soon as generation ends. Each model retains its own interval. To compare speeds, repeat the same prompt in new chats with identical context size and Thinking settings.
