@@ -294,8 +294,10 @@
                   ><small id="gpuSelected"></small><input type="file" id="gpuFile" />
                 </label>
                 <div id="gpuLocalOptions" hidden>
+                  <small id="gpuLinks" hidden></small>
+                  <button type="button" id="gpuForget" hidden data-i="Forget file links|Забыть ссылки на файлы"></button>
                   <label><input type="checkbox" id="gpuCacheLocal" /><span data-i="Save model in browser cache|Сохранить модель в кеше браузера"></span></label>
-                  <small data-i="Uses extra disk space. Otherwise select files again after closing the panel.|Копия занимает дополнительное место на диске. Без неё после закрытия панели выберите файлы заново."></small>
+                  <small data-i="A cached copy uses extra disk space.|Копия в кеше занимает дополнительное место на диске."></small>
                 </div>
                 <div id="gpuPle" hidden>
                   <a id="pleLink" target="_blank" rel="noopener noreferrer"></a>

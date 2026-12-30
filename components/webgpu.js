@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+import { enableFileLinks, forgetLinks, resolveLinks, showLinks, rememberLinks } from "../lib/wllama/file-links.js";
 import { cacheLocalFiles, isCachedCopy, localFiles, removeLocalFiles } from "../lib/wllama/local-cache.js";
 import { ask } from "./confirmation.js";
 import { $ } from "./ui.js";
@@ -48,6 +49,13 @@ export function webgpu(cfg, fields) {
     profiles,
     lookup = 0;
   const fromFile = () => source.value === "file";
+  enableFileLinks(file, ple, proj);
+  $("gpuForget").onclick = async () => {
+    try {
+      await forgetLinks(model);
+      refreshCache();
+    } catch (e) { $("error").textContent = e.message; }
+  };
   const available = input => !keep.checked && isCachedCopy(input) ? null : input;
   const chosen = () => file.files[0] || available(currentFile(model));
   function profile() {
@@ -66,10 +74,13 @@ export function webgpu(cfg, fields) {
   }
   async function refreshCache() {
     const version = ++lookup;
+    $("gpuLinks").hidden = $("gpuForget").hidden = true;
     $("gpuDelete").hidden = true;
     $("gpuCache").textContent = "";
     try {
       if (fromFile()) {
+        await showLinks(model, $("gpuLinks"), $("gpuForget"), tr, () => version === lookup);
+        if (version !== lookup) return;
         const entry = browserModels[model];
         const files = await localFiles(model, entry, true);
         if (version !== lookup) return;
@@ -256,9 +267,14 @@ export function webgpu(cfg, fields) {
   async function readProfile(signal) {
     const p = profile();
     const cached = fromFile() && p.miniCacheLocal ? await localFiles(model, browserModels[model], p.miniVision) : {};
-    const input = fromFile() ? chosen() || cached.file : null,
-      table = fromFile() && browserModels[model].ple ? ple.files[0] || available(currentPle(model)) || cached.ple : null,
-      projector = fromFile() && p.miniVision ? proj.files[0] || available(currentProjector(model)) || cached.projector : null;
+    const files = {
+      file: fromFile() ? chosen() || cached.file : null,
+      ple: fromFile() && browserModels[model].ple ? ple.files[0] || available(currentPle(model)) || cached.ple : null,
+      projector: fromFile() && p.miniVision ? proj.files[0] || available(currentProjector(model)) || cached.projector : null,
+    };
+    if (fromFile()) await resolveLinks(model, browserModels[model], p.miniVision, files, true);
+    signal?.throwIfAborted();
+    const { file: input, ple: table, projector } = files;
     if (
       fromFile() &&
       p.miniVision &&
@@ -277,6 +293,7 @@ export function webgpu(cfg, fields) {
             " · " +
             browserModels[model].url.split("/").pop(),
         );
+      await rememberLinks(model, files);
       if (p.miniCacheLocal) {
         ++lookup;
         try {
