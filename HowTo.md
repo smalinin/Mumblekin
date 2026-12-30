@@ -152,7 +152,7 @@ For local loading, select `Qwen4-35B-A3B-Tarkh-v2.tarkh` and the required `qwen4
 | Model | Automatic KV format |
 | --- | --- |
 | MiniCPM5 Q4_K_M and IQ3_XS | Q8_0 |
-| MiniCPM5-15B (Tarkh-v2) and MiniCPM5-15B (Tarkh-v2-L) | Q8_0 |
+| MiniCPM5-15B (Tarkh-v2) | Q8_0 |
 | Gemma 4 E2B and E4B | FP16 |
 | Qwen4-35B-A3B (Tarkh-v2) | Q8_0 |
 | Inkling 2 Mini IQ2_S, Neutrino 2 | Q8_0 |

@@ -152,7 +152,7 @@
 | Модель | Автоматический формат KV |
 | --- | --- |
 | MiniCPM5 Q4_K_M и IQ3_XS | Q8_0 |
-| MiniCPM5-15B (Tarkh-v2) и MiniCPM5-15B (Tarkh-v2-L) | Q8_0 |
+| MiniCPM5-15B (Tarkh-v2) | Q8_0 |
 | Gemma 4 E2B и E4B | FP16 |
 | Qwen4-35B-A3B (Tarkh-v2) | Q8_0 |
 | Inkling 2 Mini IQ2_S, Neutrino 2 | Q8_0 |

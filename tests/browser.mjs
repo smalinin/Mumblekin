@@ -1257,15 +1257,12 @@ try {
   await click("settings");
   await panel.selectOption("[name=provider]", "browser");
   assert.ok(await panel.isHidden("#tgSpeed"));
-  assert.equal(await panel.locator("#gpuModel option").count(), 10);
+  assert.equal(await panel.locator("#gpuModel option").count(), 9);
   for (const label of await panel.locator("#gpuModel option").allTextContents()) {
     assert.match(label, /^★ [0-5]\.\d .+ - [\d.,]+ (GB|ГБ)$/);
   }
-  for (const suffix of ["", "-L"]) {
-    const id = "MiniCPM5-15B-A2.5B-Tarkh-v2" + suffix;
-    const label = await panel.locator('#gpuModel option[value="' + id + '"]').textContent();
-    assert.ok(label.includes("MiniCPM5-15B (Tarkh-v2" + suffix + ")"));
-  }
+  assert.equal(await panel.locator('#gpuModel option[value="MiniCPM5-15B-A2.5B-Tarkh-v2-L"]').count(), 0);
+  assert.match(await panel.locator('#gpuModel option[value="MiniCPM5-15B-A2.5B-Tarkh-v2"]').textContent(), /MiniCPM5-15B \(Tarkh-v2\)/);
   assert.equal(await panel.isVisible("#server"), false);
   assert.match(await panel.innerText("#gpuSize"), /VRAM/);
   assert.equal(await panel.inputValue("#gpuContext"), "64");
