@@ -1295,7 +1295,7 @@ test("WebGPU reports live timings with existing thought and text batches, then u
       for (const ms of [100, 3000, 6000, 6500]) {
         time = ms;
         onData({
-          choices: [{ delta: ms <= 3000 ? { reasoning_content: "a" } : { content: "b" },
+          choices: [{ delta: ms <= 3000 ? { reasoning_content: "a" } : { content: "bb" },
             finish_reason: ms === 6500 ? "stop" : null }],
           timings: { prompt_n: 25, cache_n: 75, prompt_ms: 100, predicted_per_second: ms / 100 },
         });
@@ -1305,6 +1305,9 @@ test("WebGPU reports live timings with existing thought and text batches, then u
   const result = await generate(runtime, {}, 3, batch => batches.push(batch), new AbortController().signal);
   assert.equal(batches.length, 3);
   assert.equal(batches[0].thinking, "aa");
+  assert.equal(batches[0].stats.estimatedTokens, true);
+  assert.equal(batches[0].stats.output, 1);
+  assert.equal(batches[1].stats.output, 2);
   assert.equal(batches[0].stats.pp, 250);
   assert.equal(batches[0].stats.cache, 75);
   assert.equal(batches[0].stats.tg, 30);
@@ -1539,7 +1542,18 @@ test("Qwen4 v2 always loads PLE, only adds BF16 for Vision and supports up to 25
   assert.ok(projector.url.endsWith("/mmproj-BF16.gguf"));
   assert.equal(browserKVCache(id, "auto"), "q8_0");
   for (const miniContextK of [128, 256]) assert.equal(browserProfile(id, {miniContextK}).miniContextK, miniContextK);
-  assert.equal(browserProfile(id, {miniContextK:512}).miniContextK, 64);
+  assert.equal(browserProfile(id, {miniContextK:512}).miniContextK, 128);
+  const defaults = browserProfile(id);
+  assert.equal(defaults.miniBudget, 8192);
+  assert.equal(defaults.miniMaxTokens, 65536);
+  const previous = { miniContextK: 64, miniBudget: 0, miniOutputOverride: 0, miniMaxTokens: 16384 };
+  assert.deepEqual(browserProfile(id, previous), defaults);
+  const small = browserProfile(id, { ...defaults, miniContextK: 64, miniBudget: 0 });
+  assert.equal(small.miniMaxTokens, 16384);
+  assert.deepEqual(browserProfile(id, small), small);
+  const manual = browserProfile(id, { ...previous, miniOutputOverride: 4096, miniBudget: 1024 });
+  assert.equal(manual.miniMaxTokens, 4096);
+  assert.equal(manual.miniBudget, 1024);
   assert.deepEqual(["f16","q8_0","q4_0"].map(k => kvCacheMiB(id, 256, k)), [6400,3400,1800]);
 });
 
@@ -1709,4 +1723,33 @@ test("Retired MiniCPM5 Tarkh v2-L switches to v2 and keeps the local source", as
   assert.equal(result.profile.miniModel, id);
   assert.equal(result.profile.miniSource, "file");
   assert.equal(result.profile.miniContextK, 128);
+});
+
+test("live context counts reasoning once, then switches to cumulative model counts", async () => {
+  const { streamContext } = await import("../lib/ai/stats.js");
+  const input = { used: 300, capacity: 1000 };
+  const approx = streamContext(input, { output: 45, estimatedTokens: true });
+  assert.equal(approx.used, 345);
+  assert.equal(approx.estimated, true);
+  assert.deepEqual(streamContext(input, { total: 250, output: 100 }),
+    { used: 350, capacity: 1000, percent: 35, estimated: false });
+  assert.equal(streamContext(input, { total: 250, steps: 199 }).used, 450);
+  assert.equal(streamContext(input, { output: 10 }).used, 310);
+  assert.equal(input.used, 300);
+});
+
+test("WebGPU reasoning budget is optional, per model and bounded by each request", async () => {
+  const { browserProfile, miniId, miniRequest, reasoningBudget } = await import("../lib/wllama/minicpm-model.js");
+  assert.equal(browserProfile(miniId).miniBudget, 0);
+  assert.equal(browserProfile(miniId, { miniBudget: "1234" }).miniBudget, 1234);
+  assert.equal(browserProfile(miniId, { miniBudget: -2 }).miniBudget, 0);
+  const request = (miniBudget, thinking = true, max_tokens = 16384) =>
+    miniRequest({ messages: [], miniBudget, max_tokens }, miniId, false, thinking);
+  assert.equal(request(8192).reasoning_budget_tokens, 8192);
+  assert.equal(request(49152).reasoning_budget_tokens, 15360);
+  assert.equal(request(49152, true, 65536).reasoning_budget_tokens, 49152);
+  assert.equal(reasoningBudget(4096, 2048), 1536);
+  assert.ok(!("reasoning_budget_tokens" in request(8192, false)));
+  assert.ok(!("reasoning_budget_tokens" in request(0)));
+  assert.ok(!("miniBudget" in request(8192)));
 });

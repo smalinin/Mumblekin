@@ -35,6 +35,7 @@
         <div class="hint">
           <select id="assistantRole"></select>
           <span id="contextLabel" data-i="Context|Контекст"></span><span id="meter"></span>
+          <button type="button" id="gpuEject" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M12 3 2 15h20zM2 18h20v3H2z"/></svg></button>
         </div>
         <progress id="contextBar" aria-labelledby="contextLabel" max="100" value="0"></progress>
       </div>
@@ -346,6 +347,13 @@
                   </select>
                 </label>
                 <label><input id="gpuThink" type="checkbox" />Thinking</label>
+                <label><span data-i="Reasoning budget|Бюджет рассуждений"></span>
+                  <select id="gpuBudget"></select>
+                </label>
+                <label hidden><span data-i="Reasoning tokens|Токены рассуждений"></span>
+                  <input id="gpuBudgetCustom" type="number" min="1" max="65535" required disabled />
+                </label>
+                <small id="gpuBudgetInfo"></small>
                 <label><span data-i="Reuse reasoning|Повторное использование рассуждений"></span>
                   <select id="gpuPreserve">
                     <option value="off" data-i="Off|Выкл."></option>

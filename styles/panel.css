@@ -837,6 +837,13 @@ footer {
   font-variant-numeric: tabular-nums;
   margin-left: auto;
 }
+#gpuEject {
+  padding: 2px 4px;
+  width: 24px;
+  height: 20px;
+  color: var(--accent);
+}
+#gpuEject svg { display: block; }
 #contextBar {
   display: block;
   width: 100%;

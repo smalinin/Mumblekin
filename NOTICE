@@ -12,10 +12,6 @@ This notice covers the extension's own code, manifest, styles, tests,
 build scripts and documentation. The browser packages include the
 editable JavaScript, HTML and CSS sources inside the ZIP or XPI archive.
 
-The AI assistant was developed by Sergey Malinin. Its first implementation
-was added to Quant Terminal Browser. The original Quant Terminal did not
-include an AI assistant.
-
 Third-party notices
 
 Third-party components retain their own licenses.
