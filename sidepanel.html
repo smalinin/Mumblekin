@@ -294,90 +294,98 @@
                 <label id="gpuFileLabel"
                   ><small id="gpuSelected"></small><input type="file" id="gpuFile" />
                 </label>
-                <div id="gpuLocalOptions" hidden>
-                  <small id="gpuLinks" hidden></small>
-                  <button type="button" id="gpuForget" hidden data-i="Forget file links|Забыть ссылки на файлы"></button>
-                  <label><input type="checkbox" id="gpuCacheLocal" /><span data-i="Save model in browser cache|Сохранить модель в кеше браузера"></span></label>
-                  <small data-i="A cached copy uses extra disk space.|Копия в кеше занимает дополнительное место на диске."></small>
-                </div>
                 <div id="gpuPle" hidden>
                   <a id="pleLink" target="_blank" rel="noopener noreferrer"></a>
                   <input type="file" id="pleFile" accept=".tarkh" aria-label="qwen4_ple.tarkh" />
                   <small data-i="Requires 5.1 GiB of system RAM|Требуется 5,1 ГиБ оперативной памяти"></small>
                 </div>
-                <div id="gpuImages" hidden>
-                  <label><input type="checkbox" id="gpuVision" />Vision</label>
-                  <div id="projectorBox">
-                    <a id="projectorLink" target="_blank" rel="noopener noreferrer"></a
-                    ><input type="file" id="projectorFile" accept=".gguf" />
-                  </div>
-                </div>
-                <small id="gpuCache"></small>
-                <label
-                  ><span data-i="Context|Контекст"></span
-                  ><select id="gpuContext">
-                    <option value="8">8K</option>
-                    <option value="16">16K</option>
-                    <option value="32">32K</option>
-                    <option value="64">64K</option>
-                    <option value="128">128K</option>
-                  </select></label
-                >
-                <label
-                  ><span data-i="KV cache|KV-кеш"></span
-                  ><select id="gpuKV">
-                    <option value="auto">Auto</option>
-                    <option value="f16">FP16</option>
-                    <option value="q8_0">Q8_0</option>
-                    <option value="q4_0">Q4_0</option>
-                  </select></label
-                >
                 <small id="gpuSize"></small>
-                <label hidden>
-                  <span data-i="Reasoning level|Уровень рассуждений"></span>
-                  <select id="gpuEffort"></select>
-                </label>
-                <label>
-                  <span data-i="WebGPU streaming|Потоковый ответ WebGPU"></span>
-                  <select id="gpuStream">
-                    <option value="1" data-i="Every second|Каждую секунду"></option>
-                    <option value="3" data-i="Every 3 seconds|Каждые 3 секунды"></option>
-                    <option value="5" data-i="Every 5 seconds|Каждые 5 секунд"></option>
-                    <option value="0" data-i="Off|Выкл."></option>
-                  </select>
-                </label>
-                <label><input id="gpuThink" type="checkbox" />Thinking</label>
-                <label><span data-i="Reasoning budget|Бюджет рассуждений"></span>
-                  <select id="gpuBudget"></select>
-                </label>
-                <label hidden><span data-i="Reasoning tokens|Токены рассуждений"></span>
-                  <input id="gpuBudgetCustom" type="number" min="1" max="65535" required disabled />
-                </label>
-                <small id="gpuBudgetInfo"></small>
-                <label><span data-i="Reuse reasoning|Повторное использование рассуждений"></span>
-                  <select id="gpuPreserve">
-                    <option value="off" data-i="Off|Выкл."></option>
-                    <option value="tools" data-i="Tool calls · current request|Вызовы инструментов · текущий запрос"></option>
-                    <option value="full" data-i="Full · current chat in memory|Полностью · открытый чат в памяти"></option>
-                  </select>
-                  <small data-i="Requires Thinking and template support. Full uses more context.|Нужны Thinking и поддержка шаблоном модели. Полный режим расходует больше контекста."></small>
-                </label>
-                <label
-                  ><span data-i="Max output|Макс. вывод"></span><input type="number" id="gpuOutput" min="64"
-                /></label>
-                <small
-                  data-i="Runs in this panel without a model server.|Модель работает в панели без сервера."
-                ></small>
                 <button type="button" id="gpuCheck" data-i="Check WebGPU|Проверить WebGPU"></button>
                 <small id="gpuHardware"></small>
                 <button type="button" id="gpuUnload" hidden data-i="Unload|Выгрузить"></button>
-                <button
-                  type="button"
-                  id="gpuDelete"
-                  hidden
-                  data-i="Delete cached model|Удалить из кеша"
-                ></button>
+                <details class="gpu-section" id="gpuMemory">
+                  <summary><span data-i="Memory and context|Память и контекст"></span> <small id="gpuMemorySummary"></small></summary>
+                  <label
+                    ><span data-i="Context|Контекст"></span
+                    ><select id="gpuContext">
+                      <option value="8">8K</option>
+                      <option value="16">16K</option>
+                      <option value="32">32K</option>
+                      <option value="64">64K</option>
+                      <option value="128">128K</option>
+                    </select></label
+                  >
+                  <label
+                    ><span data-i="KV cache|KV-кеш"></span
+                    ><select id="gpuKV">
+                      <option value="auto">Auto</option>
+                      <option value="f16">FP16</option>
+                      <option value="q8_0">Q8_0</option>
+                      <option value="q4_0">Q4_0</option>
+                    </select></label
+                  >
+                  <label
+                    ><span data-i="Max output|Макс. вывод"></span><input type="number" id="gpuOutput" min="64"
+                  /></label>
+                  <small id="gpuKVSize"></small>
+                </details>
+                <details class="gpu-section" id="gpuReasoning">
+                  <summary><span data-i="Reasoning|Рассуждения"></span> <small id="gpuReasoningSummary"></small></summary>
+                  <label hidden>
+                    <span data-i="Reasoning level|Уровень рассуждений"></span>
+                    <select id="gpuEffort"></select>
+                  </label>
+                  <label><input id="gpuThink" type="checkbox" />Thinking</label>
+                  <label><span data-i="Reasoning budget|Бюджет рассуждений"></span>
+                    <select id="gpuBudget"></select>
+                  </label>
+                  <label hidden><span data-i="Reasoning tokens|Токены рассуждений"></span>
+                    <input id="gpuBudgetCustom" type="number" min="1" max="65535" required disabled />
+                  </label>
+                  <small id="gpuBudgetInfo"></small>
+                  <label><span data-i="Reuse reasoning|Повторное использование рассуждений"></span>
+                    <select id="gpuPreserve">
+                      <option value="off" data-i="Off|Выкл."></option>
+                      <option value="tools" data-i="Tool calls · current request|Вызовы инструментов · текущий запрос"></option>
+                      <option value="full" data-i="Full · current chat in memory|Полностью · открытый чат в памяти"></option>
+                    </select>
+                    <small data-i="Requires Thinking and template support. Full uses more context.|Нужны Thinking и поддержка шаблоном модели. Полный режим расходует больше контекста."></small>
+                  </label>
+                </details>
               </div>
+              <details id="sampling" class="sampling" hidden></details>
+              <details class="gpu-section" id="gpuAdvanced" hidden>
+                <summary><span data-i="Advanced settings|Дополнительные настройки"></span> <small id="gpuAdvancedSummary"></small></summary>
+                <div id="gpuRuntime" class="gpu-runtime"></div>
+                  <label>
+                    <span data-i="WebGPU streaming|Потоковый ответ WebGPU"></span>
+                    <select id="gpuStream">
+                      <option value="1" data-i="Every second|Каждую секунду"></option>
+                      <option value="3" data-i="Every 3 seconds|Каждые 3 секунды"></option>
+                      <option value="5" data-i="Every 5 seconds|Каждые 5 секунд"></option>
+                      <option value="0" data-i="Off|Выкл."></option>
+                    </select>
+                  </label>
+                  <div id="gpuImages" hidden>
+                    <label><input type="checkbox" id="gpuVision" />Vision</label>
+                    <div id="projectorBox">
+                      <a id="projectorLink" target="_blank" rel="noopener noreferrer"></a
+                      ><input type="file" id="projectorFile" accept=".gguf" />
+                    </div>
+                  </div>
+                  <div id="gpuLocalOptions" hidden>
+                    <small id="gpuLinks" hidden></small>
+                    <button type="button" id="gpuForget" hidden data-i="Forget file links|Забыть ссылки на файлы"></button>
+                    <label><input type="checkbox" id="gpuCacheLocal" /><span data-i="Save model in browser cache|Сохранить модель в кеше браузера"></span></label>
+                    <small data-i="A cached copy uses extra disk space.|Копия в кеше занимает дополнительное место на диске."></small>
+                  </div>
+                  <small id="gpuCache"></small>
+                  <button type="button"
+                    id="gpuDelete"
+                    hidden
+                    data-i="Delete cached model|Удалить из кеша"
+                  ></button>
+              </details>
             </div>
           </details>
           <details class="ai-section" data-group="output" data-glyph="sliders-horizontal">

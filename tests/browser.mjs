@@ -1274,7 +1274,13 @@ try {
   assert.equal(await panel.inputValue("#gpuEffort"), "medium");
   assert.equal(await panel.locator("#gpuEffort option").count(), 7);
   assert.ok(await panel.isHidden("#gpuThink"));
+  for (const name of ["Memory", "Reasoning", "Advanced"]) {
+    const group = panel.locator("#gpu" + name);
+    assert.ok(!(await group.evaluate(node => node.open)));
+    await group.locator("summary").click();
+  }
   await panel.selectOption("#gpuEffort", "high");
+  assert.match(await panel.innerText("#gpuReasoningSummary"), /high/);
   await panel.selectOption("#gpuModel", "Nanbeige4.3-3B-Q6_K");
   assert.ok(await panel.isHidden("#gpuEffort"));
   assert.ok(await panel.isVisible("#gpuThink"));

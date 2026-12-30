@@ -167,6 +167,7 @@ test("Neutrino reasoning levels reach the chat template and migrate old settings
     const p = browserProfile(id, { miniEffort: level, miniThinking: level === "none" });
     assert.equal(p.miniMaxTokens, level === "none" ? 8192 : 16384);
     const req = miniRequest({ messages: [] }, id, true, p.miniThinking, p.miniEffort);
+    assert.deepEqual([req.temperature, req.top_p, req.repeat_penalty], [0.6, 0.95, 1]);
     assert.deepEqual(req.chat_template_kwargs, { enable_thinking: level !== "none", ...(level !== "none" && { preserve_thinking: true }), reasoning_effort: level });
   }
 });
@@ -582,6 +583,7 @@ test("portable settings preserve edits and exclude credentials, grants and runti
     key: "secret",
     role: "research",
     rolePrompts: { research: "Compare sources." },
+    samplingProfiles: { "local:m": { top_k: 35 }, "on:x": { temperature: 0.3 } },
     pageGrants: ["secret"],
     jsDomains: "secret",
     pageTools: ["get_forms"],
@@ -592,6 +594,7 @@ test("portable settings preserve edits and exclude credentials, grants and runti
   const text = JSON.stringify(settingsFile(data));
   assert.doesNotMatch(text, /secret|pageAccess|jsDomains|jsNetwork/);
   const saved = parseSettings(JSON.parse(text));
+  assert.deepEqual(saved.models.samplingProfiles, cfg.samplingProfiles);
   assert.deepEqual(saved.prompts, collection);
   assert.equal(saved.switches.routerMode, "hybrid");
   assert.equal(saved.switches.routerRemember, true);
@@ -1531,6 +1534,22 @@ test("optional web limits use saved defaults, accept integer strings and respect
   assert.throws(() => validate(tools, "web_fetch", '{"url":"https://example.org","offset":"1"}'));
 });
 
+test("Qwen4 WebGPU uses the model card sampling parameters with and without thinking", async () => {
+  const { miniRequest } = await import("../lib/wllama/minicpm-model.js");
+  const model = "Qwen4-35B-A3B-Tarkh-v2";
+  for (const tools of [undefined, [{}]]) {
+    for (const thinking of [true, false]) {
+      const body = miniRequest({ messages: [], tools, max_tokens: 65536, miniBudget: 8192 }, model, false, thinking);
+      assert.deepEqual(
+        [body.temperature, body.top_p, body.top_k, body.min_p, body.presence_penalty, body.repeat_penalty],
+        thinking ? [1, 0.95, 20, 0, 0, 1] : [0.7, 0.8, 20, 0, 1.5, 1],
+      );
+      assert.equal(body.reasoning_budget_tokens, thinking ? 8192 : undefined);
+      assert.equal(body.max_tokens, 65536);
+    }
+  }
+});
+
 test("Qwen4 v2 always loads PLE, only adds BF16 for Vision and supports up to 256k", async () => {
   const { browserProfile, browserWeights, browserKVCache, kvCacheMiB } = await import("../lib/wllama/minicpm-model.js");
   const id = "Qwen4-35B-A3B-Tarkh-v2";
@@ -1653,6 +1672,8 @@ test("Inkling IQ2_S defaults to 128K with 512 batches, quantized KV and an optio
   const { browserModels, browserProfile, browserWeights, browserKVCache, kvCacheMiB, miniRequest } =
     await import("../lib/wllama/minicpm-model.js");
   const id = "Inkling-2-Mini-GSQ-RCO-IQ2_S";
+  const sample = miniRequest({ messages: [] }, id);
+  assert.deepEqual([sample.temperature, sample.top_p, sample.top_k, sample.min_p], [1, 1, 0, 0]);
   const entry = browserModels[id];
   assert.deepEqual([entry.batch, entry.ubatch], [512, 512]);
   assert.equal(browserKVCache(id, "auto"), "q8_0");
@@ -1752,4 +1773,78 @@ test("WebGPU reasoning budget is optional, per model and bounded by each request
   assert.ok(!("reasoning_budget_tokens" in request(8192, false)));
   assert.ok(!("reasoning_budget_tokens" in request(0)));
   assert.ok(!("miniBudget" in request(8192)));
+});
+
+test("sampling overrides isolate providers, thinking modes and model names", async () => {
+  const { samplingProfiles, samplingOverrides } = await import("../lib/ai/sampling.js");
+  const profiles = samplingProfiles({
+    "local:m": { temperature: 0, top_k: 12, repeat_penalty: 1.1, min_p: 5, key: "ignored" },
+    "on:m": { top_p: 0.3 }, "off:m": { presence_penalty: -1 }, invalid: {},
+  });
+  const cfg = { model: "m", provider: "local", samplingProfiles: profiles };
+  assert.deepEqual(samplingOverrides(cfg), { temperature: 0, top_k: 12, repeat_penalty: 1.1 });
+  assert.deepEqual(samplingOverrides({ ...cfg, protocol: "anthropic" }), { temperature: 0, top_k: 12 });
+  assert.deepEqual(samplingOverrides({ ...cfg, model: "other" }), {});
+  assert.deepEqual(samplingOverrides({ ...cfg, provider: "openai" }), {});
+  cfg.provider = "browser";
+  assert.deepEqual(samplingOverrides(cfg, true), { top_p: 0.3 });
+  assert.deepEqual(samplingOverrides(cfg, false), { presence_penalty: -1 });
+  const { miniRequest } = await import("../lib/wllama/minicpm-model.js");
+  const r = miniRequest({ messages: [], overrides: samplingOverrides(cfg, true) }, "Qwen4-35B-A3B-Tarkh-v2", false, true);
+  assert.equal(r.top_p, 0.3);
+  assert.equal(r.top_k, 20);
+});
+
+test("local requests send only opted-in sampling parameters", async t => {
+  const { scheduledAnswer } = await import("../lib/ai/agent.js");
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (_, init) => {
+    calls.push(JSON.parse(init.body));
+    return Response.json({ choices: [{ message: { content: "ok" } }] });
+  });
+  const cfg = { provider: "local", model: "m", stream: false, samplingProfiles: { "local:m": { temperature: 0, top_k: 12 } } };
+  await scheduledAnswer(cfg, "hello", new AbortController().signal);
+  assert.equal(calls[0].temperature, 0);
+  assert.equal(calls[0].top_k, 12);
+  assert.ok(!("top_p" in calls[0]));
+});
+
+test("WebGPU load options, quantized KV, seed zero and saved runtime profiles", async () => {
+  const { runtimeOptions, runtimeProfile } = await import("../lib/wllama/runtime-settings.js");
+  const { browserProfile, browserProfiles, miniRequest } = await import("../lib/wllama/minicpm-model.js");
+  const id = "Qwen4-35B-A3B-Tarkh-v2";
+  const entry = { ple: {} };
+  assert.deepEqual(runtimeOptions(null, entry, "q8_0"), { n_batch: 512, n_ubatch: 512, flash_attn: true });
+  const rt = { batch: 256, ubatch: 128, seed: 0, threads: 6, flash: false, idle: 5 };
+  const profile = browserProfile(id, { miniRuntime: rt });
+  assert.deepEqual(browserProfiles({ [id]: profile })[id].miniRuntime, rt);
+  const opts = runtimeOptions(rt, entry, "f16");
+  assert.deepEqual(opts, { n_batch: 256, n_ubatch: 128, n_threads: 6, flash_attn: false });
+  for (const kv of ["q8_0", "q4_0"]) assert.equal(runtimeOptions(rt, entry, kv).flash_attn, true);
+  assert.equal(runtimeOptions({ batch: 64 }, entry, "f16").n_ubatch, 64);
+  assert.deepEqual(runtimeProfile({ batch: -2, threads: 200, seed: -1, idle: 999 }), runtimeProfile());
+  assert.equal(miniRequest({ messages: [], seed: 0 }, id).seed, 0);
+  assert.ok(!("seed" in miniRequest({ messages: [], seed: null }, id)));
+  assert.deepEqual(runtimeOptions({ ...rt, seed: 42, idle: 30 }, entry, "f16"), opts);
+});
+
+test("WebGPU idle timeout does not run during requests or restart on UI refresh", async t => {
+  const { idleTimer } = await import("../lib/wllama/runtime-settings.js");
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let calls = 0;
+  const idle = idleTimer(() => calls++);
+  idle(1);
+  t.mock.timers.tick(50000);
+  idle(0);
+  t.mock.timers.tick(120000);
+  assert.equal(calls, 0);
+  idle(1);
+  t.mock.timers.tick(30000);
+  idle(1);
+  t.mock.timers.tick(30000);
+  assert.equal(calls, 1);
+  idle(5);
+  idle(0);
+  t.mock.timers.tick(300000);
+  assert.equal(calls, 1);
 });

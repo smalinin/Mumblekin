@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
+import { samplingEditor } from "../lib/ai/sampling.js";
+import { sampling, browserModels } from "../lib/wllama/minicpm-model.js";
 import { migrateBrowserProfiles } from "../lib/wllama/minicpm-model.js";
 import { ask } from "./confirmation.js";
 import { helpNames } from "../lib/tools/help.js";
@@ -169,6 +171,15 @@ export function settings(cfg, onSave) {
   const extra = extraSettings(cfg);
   const options = $("options");
   const gpu = webgpu(cfg, fields);
+  form.addEventListener("invalid", event => {
+    for (const group of form.querySelectorAll("details"))
+      if (group.contains(event.target)) group.open = true;
+  }, true);
+  const sampler = samplingEditor($("sampling"), tr, () => ({
+    provider: fields.provider.value,
+    model: fields.provider.value === "browser" ? $("gpuModel").value : fields.model.value,
+    thinking: browserModels[$("gpuModel").value]?.efforts ? $("gpuEffort").value !== "none" : $("gpuThink").checked,
+  }), sampling);
   $("origin").textContent = "Origin · " + location.origin;
   for (const {
     function: { name },
@@ -323,6 +334,7 @@ export function settings(cfg, onSave) {
     for (const box of pageBoxes) box.checked = !!cfg.pageTools?.includes(box.value);
     extra.open();
     gpu.open();
+    sampler.open(cfg.samplingProfiles);
     restoreKey();
     modes = { ...cfg.imageModes };
     showVision();
@@ -363,6 +375,7 @@ export function settings(cfg, onSave) {
         if (row.id && imageCapability(row) !== undefined)
           modes[modelKey(data.base, row.id)] = imageCapability(row);
       showVision();
+      sampler.refresh();
       updatePreviews();
       $("feedback").textContent = tr("Models", "Моделей") + " · " + models.length;
     } catch (e) {
@@ -398,6 +411,7 @@ export function settings(cfg, onSave) {
         throw Error(tr("Check model and limits", "Проверьте модель и лимиты"));
       if (!browser) await saveCredential(config.base, key, remember.checked);
       Object.assign(config, prefs, {
+        samplingProfiles: sampler.read(),
         routerMode: router.value,
         routerRemember: $("routerRemember").checked,
         routerShow: $("routerShow").checked,
