@@ -201,7 +201,9 @@ export function webgpu(cfg, fields) {
       profiles = { ...cfg.profiles };
       model = null;
       picker.replaceChildren(
-        ...Object.entries(browserModels).sort(([, a], [, b]) => b.rating - a.rating).map(([id, m]) => new Option(m.label + " - " + format(m.size + (m.ple?.size ?? 0)), id)),
+        ...Object.entries(browserModels)
+          .sort(([, a], [, b]) => b.rating - a.rating)
+          .map(([id, m]) => new Option(`★ ${m.rating.toFixed(1)} ${m.label} - ${format(m.size + (m.ple?.size ?? 0))}`, id)),
       );
       $("gpuHardware").textContent = "";
       toggle();

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-import { migrateQwenProfile } from "../lib/wllama/minicpm-model.js";
+import { migrateBrowserProfiles } from "../lib/wllama/minicpm-model.js";
 import { ask } from "./confirmation.js";
 import { helpNames } from "../lib/tools/help.js";
 import { routerMode, routingModes } from "../lib/ai/tool-router.js";
@@ -72,7 +72,7 @@ export async function readSettings() {
     provider: "local",
     sendKey: "ctrlEnter",
     lang: navigator.language.startsWith("ru") ? "ru" : "en",
-    ...migrateQwenProfile(config),
+    ...migrateBrowserProfiles(config),
   };
   if (config && !Object.hasOwn(config, "jsNetwork") && !settings.enabled.includes("run_javascript"))
     settings.enabled = [...settings.enabled, "run_javascript"];

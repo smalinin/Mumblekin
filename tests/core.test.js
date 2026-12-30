@@ -1650,16 +1650,30 @@ test("Inkling IQ2_S defaults to 128K with 512 batches, quantized KV and an optio
 });
 
 test("Retired Qwen4 M profiles keep local source and settings without changing remote models", async () => {
-  const { migrateQwenProfile } = await import("../lib/wllama/minicpm-model.js");
+  const { migrateBrowserProfiles } = await import("../lib/wllama/minicpm-model.js");
   const id = "Qwen4-35B-A3B-Tarkh-v2";
   const old = id + "-M";
   const saved = { miniModel: old, miniContextK: 128, miniSource: "file", miniPreserve: "off" };
-  const migrated = migrateQwenProfile({ provider: "browser", model: old, profiles: { [old]: saved } });
+  const migrated = migrateBrowserProfiles({ provider: "browser", model: old, profiles: { [old]: saved } });
   assert.equal(migrated.model, id);
   assert.equal(migrated.profile.miniModel, id);
   assert.equal(migrated.profile.miniSource, "file");
   assert.equal(migrated.profile.miniContextK, 128);
   assert.equal(migrated.profile.miniPreserve, "off");
   assert.equal(migrated.profiles[old], undefined);
-  assert.equal(migrateQwenProfile({ provider: "local", model: old, browserModel: old }).model, old);
+  assert.equal(migrateBrowserProfiles({ provider: "local", model: old, browserModel: old }).model, old);
+});
+
+test("Retired Inkling XL switches to IQ2_S without overwriting its settings", async () => {
+  const { browserModels, browserProfile, migrateBrowserProfiles } = await import("../lib/wllama/minicpm-model.js");
+  const old = "Inkling-2-Mini-GSQ-RCO-Q2_K_XL";
+  const id = "Inkling-2-Mini-GSQ-RCO-IQ2_S";
+  assert.ok(!Object.hasOwn(browserModels, old));
+  const saved = browserProfile(id, { miniContextK: 64 });
+  const result = migrateBrowserProfiles({
+    provider: "browser", model: old, profiles: { [old]: { miniContextK: 128 }, [id]: saved },
+  });
+  assert.equal(result.model, id);
+  assert.equal(result.profile, saved);
+  assert.equal(result.profiles[old], undefined);
 });
