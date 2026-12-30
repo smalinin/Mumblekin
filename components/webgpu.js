@@ -5,7 +5,7 @@ import { ask } from "./confirmation.js";
 import { $ } from "./ui.js";
 import { tr } from "../lib/ai/web-client.js";
 import {
-  browserModels,
+  budgetPresets, reasoningBudget, browserModels,
   browserProfile,
   maxBrowserOutput, browserKVCache,
   kvCacheMiB,
@@ -38,6 +38,7 @@ export function webgpu(cfg, fields) {
     ple = $("pleFile"),
     context = $("gpuContext"),
     kv = $("gpuKV"),
+    budget = $("gpuBudget"), custom = $("gpuBudgetCustom"),
     thinking = $("gpuThink"),
     effort = $("gpuEffort"),
     output = $("gpuOutput");
@@ -64,6 +65,7 @@ export function webgpu(cfg, fields) {
       miniOutputOverride: +output.value,
       miniKVCache: kv.value,
       miniStreamSeconds: $("gpuStream").value,
+      miniBudget: budget.value === "custom" ? custom.value : budget.value,
       miniThinking: thinking.checked,
       miniPreserve: $("gpuPreserve").value,
       miniEffort: effort.value,
@@ -145,6 +147,13 @@ export function webgpu(cfg, fields) {
       " GiB · KV ≈ " +
       Math.round(kvCacheMiB(model, +context.value, kv.value)) +
       " MiB";
+    budget.closest("label").hidden = !p.miniThinking;
+    custom.closest("label").hidden = custom.disabled = !p.miniThinking || budget.value !== "custom";
+    const limit = reasoningBudget(p.miniBudget, p.miniMaxTokens);
+    $("gpuBudgetInfo").hidden = !p.miniThinking;
+    $("gpuBudgetInfo").textContent = limit
+      ? tr("Thinking up to ", "Рассуждения до ") + limit + tr(" of ", " из ") + p.miniMaxTokens
+      : tr("Auto · shared output limit", "Auto · общий лимит вывода");
     output.placeholder = "Auto · " + p.miniMaxTokens;
     output.max = Math.min(maxBrowserOutput, 1024 * Number(context.value) - 1);
     $("gpuUnload").hidden = cfg.provider !== "browser" || !isLoaded(cfg);
@@ -168,12 +177,17 @@ export function webgpu(cfg, fields) {
     effort.replaceChildren(...(levels || []).map((level) => new Option(level, level)));
     effort.value = p.miniEffort || "";
     $("gpuStream").value = p.miniStreamSeconds;
+    budget.replaceChildren(new Option("Auto", "0"), ...budgetPresets.map(n => new Option(n / 1024 + "K", n)),
+      new Option(tr("Custom", "Своё значение"), "custom"));
+    budget.value = !p.miniBudget || budgetPresets.includes(p.miniBudget) ? String(p.miniBudget) : "custom";
+    custom.value = budget.value === "custom" ? p.miniBudget : "";
     thinking.checked = p.miniThinking;
     $("gpuPreserve").value = p.miniPreserve;
     output.value = p.miniOutputOverride || "";
     refresh();
     refreshCache();
   }
+  budget.onchange = custom.oninput = output.oninput = refresh;
   picker.onchange = () => {
     profiles[model] = profile();
     show(picker.value);

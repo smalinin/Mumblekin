@@ -1726,3 +1726,19 @@ test("live context counts reasoning once, then switches to cumulative model coun
   assert.equal(streamContext(input, { output: 10 }).used, 310);
   assert.equal(input.used, 300);
 });
+
+test("WebGPU reasoning budget is optional, per model and bounded by each request", async () => {
+  const { browserProfile, miniId, miniRequest, reasoningBudget } = await import("../lib/wllama/minicpm-model.js");
+  assert.equal(browserProfile(miniId).miniBudget, 0);
+  assert.equal(browserProfile(miniId, { miniBudget: "1234" }).miniBudget, 1234);
+  assert.equal(browserProfile(miniId, { miniBudget: -2 }).miniBudget, 0);
+  const request = (miniBudget, thinking = true, max_tokens = 16384) =>
+    miniRequest({ messages: [], miniBudget, max_tokens }, miniId, false, thinking);
+  assert.equal(request(8192).reasoning_budget_tokens, 8192);
+  assert.equal(request(49152).reasoning_budget_tokens, 15360);
+  assert.equal(request(49152, true, 65536).reasoning_budget_tokens, 49152);
+  assert.equal(reasoningBudget(4096, 2048), 1536);
+  assert.ok(!("reasoning_budget_tokens" in request(8192, false)));
+  assert.ok(!("reasoning_budget_tokens" in request(0)));
+  assert.ok(!("miniBudget" in request(8192)));
+});

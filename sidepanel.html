@@ -346,6 +346,13 @@
                   </select>
                 </label>
                 <label><input id="gpuThink" type="checkbox" />Thinking</label>
+                <label><span data-i="Reasoning budget|Бюджет рассуждений"></span>
+                  <select id="gpuBudget"></select>
+                </label>
+                <label hidden><span data-i="Reasoning tokens|Токены рассуждений"></span>
+                  <input id="gpuBudgetCustom" type="number" min="1" max="65535" required disabled />
+                </label>
+                <small id="gpuBudgetInfo"></small>
                 <label><span data-i="Reuse reasoning|Повторное использование рассуждений"></span>
                   <select id="gpuPreserve">
                     <option value="off" data-i="Off|Выкл."></option>
