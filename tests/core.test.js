@@ -1542,7 +1542,18 @@ test("Qwen4 v2 always loads PLE, only adds BF16 for Vision and supports up to 25
   assert.ok(projector.url.endsWith("/mmproj-BF16.gguf"));
   assert.equal(browserKVCache(id, "auto"), "q8_0");
   for (const miniContextK of [128, 256]) assert.equal(browserProfile(id, {miniContextK}).miniContextK, miniContextK);
-  assert.equal(browserProfile(id, {miniContextK:512}).miniContextK, 64);
+  assert.equal(browserProfile(id, {miniContextK:512}).miniContextK, 128);
+  const defaults = browserProfile(id);
+  assert.equal(defaults.miniBudget, 8192);
+  assert.equal(defaults.miniMaxTokens, 65536);
+  const previous = { miniContextK: 64, miniBudget: 0, miniOutputOverride: 0, miniMaxTokens: 16384 };
+  assert.deepEqual(browserProfile(id, previous), defaults);
+  const small = browserProfile(id, { ...defaults, miniContextK: 64, miniBudget: 0 });
+  assert.equal(small.miniMaxTokens, 16384);
+  assert.deepEqual(browserProfile(id, small), small);
+  const manual = browserProfile(id, { ...previous, miniOutputOverride: 4096, miniBudget: 1024 });
+  assert.equal(manual.miniMaxTokens, 4096);
+  assert.equal(manual.miniBudget, 1024);
   assert.deepEqual(["f16","q8_0","q4_0"].map(k => kvCacheMiB(id, 256, k)), [6400,3400,1800]);
 });
 
