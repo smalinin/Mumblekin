@@ -167,6 +167,7 @@ test("Neutrino reasoning levels reach the chat template and migrate old settings
     const p = browserProfile(id, { miniEffort: level, miniThinking: level === "none" });
     assert.equal(p.miniMaxTokens, level === "none" ? 8192 : 16384);
     const req = miniRequest({ messages: [] }, id, true, p.miniThinking, p.miniEffort);
+    assert.deepEqual([req.temperature, req.top_p, req.repeat_penalty], [0.6, 0.95, 1]);
     assert.deepEqual(req.chat_template_kwargs, { enable_thinking: level !== "none", ...(level !== "none" && { preserve_thinking: true }), reasoning_effort: level });
   }
 });
@@ -1671,6 +1672,8 @@ test("Inkling IQ2_S defaults to 128K with 512 batches, quantized KV and an optio
   const { browserModels, browserProfile, browserWeights, browserKVCache, kvCacheMiB, miniRequest } =
     await import("../lib/wllama/minicpm-model.js");
   const id = "Inkling-2-Mini-GSQ-RCO-IQ2_S";
+  const sample = miniRequest({ messages: [] }, id);
+  assert.deepEqual([sample.temperature, sample.top_p, sample.top_k, sample.min_p], [1, 1, 0, 0]);
   const entry = browserModels[id];
   assert.deepEqual([entry.batch, entry.ubatch], [512, 512]);
   assert.equal(browserKVCache(id, "auto"), "q8_0");
