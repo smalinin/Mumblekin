@@ -183,6 +183,11 @@ test("MedGemma profiles use 128K, Q8 KV and optional BF16 vision without ratings
     assert.ok(m.projector.url.endsWith("BF16.gguf"));
   }
 });
+test("local WebGPU caching requires opt-in per model", () => {
+  assert.equal(browserProfile(miniId).miniCacheLocal, false);
+  assert.equal(browserProfile(miniId, { miniCacheLocal: "false" }).miniCacheLocal, false);
+  assert.equal(browserProfile(miniId, { miniCacheLocal: true }).miniCacheLocal, true);
+});
 test("wllama terminal profiles and text tools", () => {
   assert.equal(Object.keys(browserModels).length, 11);
   assert.equal(browserProfile(miniId).miniContextK, 64);

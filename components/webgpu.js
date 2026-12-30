@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
+import { enableFileLinks, forgetLinks, resolveLinks, showLinks, rememberLinks } from "../lib/wllama/file-links.js";
+import { cacheLocalFiles, isCachedCopy, localFiles, removeLocalFiles } from "../lib/wllama/local-cache.js";
 import { ask } from "./confirmation.js";
 import { $ } from "./ui.js";
 import { tr } from "../lib/ai/web-client.js";
@@ -30,6 +32,7 @@ export function webgpu(cfg, fields) {
   const picker = $("gpuModel"),
     source = $("gpuSource"),
     file = $("gpuFile"),
+    keep = $("gpuCacheLocal"),
     vision = $("gpuVision"),
     proj = $("projectorFile"),
     ple = $("pleFile"),
@@ -46,7 +49,15 @@ export function webgpu(cfg, fields) {
     profiles,
     lookup = 0;
   const fromFile = () => source.value === "file";
-  const chosen = () => file.files[0] || currentFile(model);
+  enableFileLinks(file, ple, proj);
+  $("gpuForget").onclick = async () => {
+    try {
+      await forgetLinks(model);
+      refreshCache();
+    } catch (e) { $("error").textContent = e.message; }
+  };
+  const available = input => !keep.checked && isCachedCopy(input) ? null : input;
+  const chosen = () => file.files[0] || available(currentFile(model));
   function profile() {
     return browserProfile(model, {
       miniContextK: +context.value,
@@ -57,15 +68,31 @@ export function webgpu(cfg, fields) {
       miniPreserve: $("gpuPreserve").value,
       miniEffort: effort.value,
       miniSource: source.value,
+      miniCacheLocal: keep.checked,
       miniVision: vision.checked,
     });
   }
   async function refreshCache() {
     const version = ++lookup;
+    $("gpuLinks").hidden = $("gpuForget").hidden = true;
     $("gpuDelete").hidden = true;
     $("gpuCache").textContent = "";
-    if (fromFile()) return;
     try {
+      if (fromFile()) {
+        await showLinks(model, $("gpuLinks"), $("gpuForget"), tr, () => version === lookup);
+        if (version !== lookup) return;
+        const entry = browserModels[model];
+        const files = await localFiles(model, entry, true);
+        if (version !== lookup) return;
+        $("gpuDelete").hidden = !Object.keys(files).length;
+        if (!$("gpuDelete").hidden) {
+          const complete = files.file && (!entry.ple || files.ple) && (!profile().miniVision || files.projector);
+          $("gpuCache").textContent = !keep.checked ? tr("Cached copy disabled", "Копия в кеше отключена")
+            : complete ? tr("Cached · no need to reselect files", "В кеше · выбирать файлы заново не нужно")
+            : tr("Select missing files", "Выберите недостающие файлы");
+        }
+        return;
+      }
       const state = await inspectCache(model, profile().miniVision);
       if (version !== lookup) return;
       $("gpuCache").textContent = state.complete
@@ -91,8 +118,9 @@ export function webgpu(cfg, fields) {
     $("gpuDownload").textContent =
       tr("Download from Hugging Face", "Скачать с Hugging Face") + " · " + format(entry.size);
     $("gpuDownload").title = entry.url.split("/").pop();
+    $("gpuLocalOptions").hidden = !fromFile();
     $("gpuFileLabel").hidden = !fromFile();
-    $("gpuSelected").textContent = chosen()?.name || entry.url.split("/").pop();
+    $("gpuSelected").textContent = (!isCachedCopy(chosen()) && chosen()?.name) || entry.url.split("/").pop();
     file.accept = entry.extension || ".gguf";
     kv.options[0].textContent = "Auto (" + pretty(browserKVCache(model)) + ")";
     $("gpuPle").hidden = !entry.ple;
@@ -129,6 +157,7 @@ export function webgpu(cfg, fields) {
     proj.value = ple.value = "";
     vision.checked = p.miniVision;
     source.value = p.miniSource;
+    keep.checked = p.miniCacheLocal;
     kv.value = p.miniKVCache;
     context.querySelector('option[value="256"]')?.remove();
     if (browserModels[model].maxContextK === 256) context.add(new Option("256K", "256"));
@@ -150,12 +179,12 @@ export function webgpu(cfg, fields) {
     show(picker.value);
   };
   for (const control of [kv, context, thinking, effort, file, output]) control.onchange = refresh;
-  vision.onchange = source.onchange = () => {
+  keep.onchange = vision.onchange = source.onchange = () => {
     refresh();
     refreshCache();
   };
   $("gpuDelete").onclick = async () => {
-    const id = model;
+    const id = model, local = fromFile();
     const remove = await ask({
       title: tr("Delete cached model?", "Удалить модель из кеша?"),
       details: [browserModels[id].label],
@@ -164,7 +193,13 @@ export function webgpu(cfg, fields) {
     });
     if (!remove) return;
     try {
-      await deleteCache(id);
+      if (local) {
+        if (currentFile(id)) {
+          unload();
+          selectFile(null, null);
+        }
+        await removeLocalFiles(id);
+      } else await deleteCache(id);
       refresh();
       refreshCache();
     } catch (e) {
@@ -214,53 +249,90 @@ export function webgpu(cfg, fields) {
     },
     toggle,
     async read() {
-      const p = profile(),
-        input = fromFile() ? chosen() : null,
-        table = fromFile() && browserModels[model].ple ? ple.files[0] || currentPle(model) : null,
-        projector = fromFile() && p.miniVision ? proj.files[0] || currentProjector(model) : null;
-      if (
-        fromFile() &&
-        p.miniVision &&
-        (!projector ||
-          projector.size !== browserModels[model].projector.size ||
-          (await projector.slice(0, 4).text()) !== "GGUF")
-      )
-        throw Error(tr("Select the matching mmproj file", "Выберите подходящий файл mmproj"));
-      if (fromFile()) {
-        if (browserModels[model].ple && (!table || table.size !== browserModels[model].ple.size ||
-            (await table.slice(0, 8).text()) !== "TARKH001"))
-          throw Error(tr("Select qwen4_ple.tarkh", "Выберите qwen4_ple.tarkh"));
-        if (!(await validFile(input, model)))
-          throw Error(
-            tr("Select the matching model file", "Выберите подходящий файл модели") +
-              " · " +
-              browserModels[model].url.split("/").pop(),
-          );
-      } else if (
-        !(await inspectCache(model, profile().miniVision)).complete &&
-        !(await chrome.permissions.request(hfHosts))
-      ) {
-        throw Error(tr("Hugging Face access denied", "Доступ к Hugging Face запрещён"));
+      if (!fromFile()) return readProfile();
+      const form = $("config");
+      form.inert = true;
+      const controller = new AbortController();
+      const cancel = () => controller.abort();
+      $("options").addEventListener("close", cancel);
+      try {
+        return await readProfile(controller.signal);
+      } finally {
+        $("options").removeEventListener("close", cancel);
+        form.inert = false;
       }
-      profiles[model] = p;
-      const data = {
-        provider: "browser",
-        lang: fields.lang.value,
-        model,
-        profile: p,
-        browserModel: model,
-        profiles,
-        base: localOrigin,
-        context: 1024 * p.miniContextK,
-        max_tokens: p.miniMaxTokens,
-        reasoning: "",
-        stream: false,
-        steps: Number(fields.steps.value),
-        enabled: new FormData($("config")).getAll("enabled"),
-      };
-      selectFile(model, input, projector, table);
-      if (!isLoaded(data)) unload();
-      return data;
     },
   };
+
+  async function readProfile(signal) {
+    const p = profile();
+    const cached = fromFile() && p.miniCacheLocal ? await localFiles(model, browserModels[model], p.miniVision) : {};
+    const files = {
+      file: fromFile() ? chosen() || cached.file : null,
+      ple: fromFile() && browserModels[model].ple ? ple.files[0] || available(currentPle(model)) || cached.ple : null,
+      projector: fromFile() && p.miniVision ? proj.files[0] || available(currentProjector(model)) || cached.projector : null,
+    };
+    if (fromFile()) await resolveLinks(model, browserModels[model], p.miniVision, files, true);
+    signal?.throwIfAborted();
+    const { file: input, ple: table, projector } = files;
+    if (
+      fromFile() &&
+      p.miniVision &&
+      (!projector ||
+        projector.size !== browserModels[model].projector.size ||
+        (await projector.slice(0, 4).text()) !== "GGUF")
+    )
+      throw Error(tr("Select the matching mmproj file", "Выберите подходящий файл mmproj"));
+    if (fromFile()) {
+      if (browserModels[model].ple && (!table || table.size !== browserModels[model].ple.size ||
+          (await table.slice(0, 8).text()) !== "TARKH001"))
+        throw Error(tr("Select qwen4_ple.tarkh", "Выберите qwen4_ple.tarkh"));
+      if (!(await validFile(input, model)))
+        throw Error(
+          tr("Select the matching model file", "Выберите подходящий файл модели") +
+            " · " +
+            browserModels[model].url.split("/").pop(),
+        );
+      await rememberLinks(model, files);
+      if (p.miniCacheLocal) {
+        ++lookup;
+        try {
+          await cacheLocalFiles(model, { file: input, ple: table, projector }, percent => {
+            $("gpuCache").textContent = tr("Saving to cache", "Сохранение в кеш") + " · " + percent + "%";
+          }, signal);
+        } catch (e) {
+          if (signal.aborted) throw e;
+          throw Error(tr("Could not save local copy. Check free space or disable caching.",
+            "Не удалось сохранить копию. Проверьте свободное место или отключите кеширование.") + " " + e.message);
+        } finally {
+          refreshCache();
+        }
+      }
+    } else if (
+      !(await inspectCache(model, profile().miniVision)).complete &&
+      !(await chrome.permissions.request(hfHosts))
+    ) {
+      throw Error(tr("Hugging Face access denied", "Доступ к Hugging Face запрещён"));
+    }
+    signal?.throwIfAborted();
+    profiles[model] = p;
+    const data = {
+      provider: "browser",
+      lang: fields.lang.value,
+      model,
+      profile: p,
+      browserModel: model,
+      profiles,
+      base: localOrigin,
+      context: 1024 * p.miniContextK,
+      max_tokens: p.miniMaxTokens,
+      reasoning: "",
+      stream: false,
+      steps: Number(fields.steps.value),
+      enabled: new FormData($("config")).getAll("enabled"),
+    };
+    selectFile(model, input, projector, table);
+    if (!isLoaded(data)) unload();
+    return data;
+  }
 }
