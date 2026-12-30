@@ -1531,6 +1531,22 @@ test("optional web limits use saved defaults, accept integer strings and respect
   assert.throws(() => validate(tools, "web_fetch", '{"url":"https://example.org","offset":"1"}'));
 });
 
+test("Qwen4 WebGPU uses the model card sampling parameters with and without thinking", async () => {
+  const { miniRequest } = await import("../lib/wllama/minicpm-model.js");
+  const model = "Qwen4-35B-A3B-Tarkh-v2";
+  for (const tools of [undefined, [{}]]) {
+    for (const thinking of [true, false]) {
+      const body = miniRequest({ messages: [], tools, max_tokens: 65536, miniBudget: 8192 }, model, false, thinking);
+      assert.deepEqual(
+        [body.temperature, body.top_p, body.top_k, body.min_p, body.presence_penalty, body.repeat_penalty],
+        thinking ? [1, 0.95, 20, 0, 0, 1] : [0.7, 0.8, 20, 0, 1.5, 1],
+      );
+      assert.equal(body.reasoning_budget_tokens, thinking ? 8192 : undefined);
+      assert.equal(body.max_tokens, 65536);
+    }
+  }
+});
+
 test("Qwen4 v2 always loads PLE, only adds BF16 for Vision and supports up to 256k", async () => {
   const { browserProfile, browserWeights, browserKVCache, kvCacheMiB } = await import("../lib/wllama/minicpm-model.js");
   const id = "Qwen4-35B-A3B-Tarkh-v2";
