@@ -4,7 +4,7 @@
 
 Dude Mumblekin is an AI assistant that runs in your browser’s side panel. Ask questions about a page, search the web, fill forms or create your own JavaScript tools. Run a model in the browser with wllama and WebGPU, or connect to a server that supports the OpenAI Chat Completions API.
 
-The extension uses plain JavaScript. You can load it directly from this repository without Quant Terminal, Vue, a build step or a proxy.
+The extension uses plain JavaScript.
 
 **User guide** · [English](HowTo.md) · [Русский](HowTo.ru.md)
 
@@ -41,7 +41,7 @@ The experimental Firefox build uses a [sidebar](https://developer.mozilla.org/en
 
 ## Author and license
 
-**Author — Sergey Malinin.** The code and documentation are available under the [Mozilla Public License 2.0](LICENSE) (`MPL-2.0`). Sergey Malinin first developed the assistant for the browser edition of Quant Terminal and later adapted it into a standalone extension. The original Quant Terminal had no AI assistant.
+**Author — Sergey Malinin.** The code and documentation are available under the [Mozilla Public License 2.0](LICENSE) (`MPL-2.0`).
 
 Extract the Chrome ZIP or Firefox XPI to inspect the JavaScript, HTML and CSS sources. See [NOTICE](NOTICE) for credits, third-party components and exceptions. The MPL grant excludes the character artwork and separately downloaded model weights.
 
@@ -54,6 +54,6 @@ Extract the Chrome ZIP or Firefox XPI to inspect the JavaScript, HTML and CSS so
 - `node tests/personal.mjs` tests memory, tab references and skills with Chromium and a local mock model.
 - `node tests/browser.mjs` runs integration tests from the repository root. Make Playwright and Chromium available to Node. The test uses an isolated profile, a temporary extension copy with test host permissions, a local mock LLM and simulated site responses. It opens the panel as a tab. For manual testing, open the real sidebar with the Chrome toolbar button, review permissions and switch tabs while a preview is open.
 
-The engine and WASM files ship in `vendor/wllama/`. To repackage after updating the terminal’s runtime build, run `node scripts/package-wllama.mjs` from the repository root. The script creates local worker files from a trusted wllama build. The Manifest V3 extension page policy permits WASM compilation and keeps dynamic JavaScript execution disabled. The browser test initializes WASM with the GPU disabled and exercises the tool loop with simulated model responses.
+The engine and WASM files ship in `vendor/wllama/`. To repackage after updating the copilots’s runtime build, run `node scripts/package-wllama.mjs` from the repository root. The script creates local worker files from a trusted wllama build. The Manifest V3 extension page policy permits WASM compilation and keeps dynamic JavaScript execution disabled. The browser test initializes WASM with the GPU disabled and exercises the tool loop with simulated model responses.
 
 Node.js is needed only for development. Dependency licenses are in `vendor/`, `fonts/` and `icons/`.
