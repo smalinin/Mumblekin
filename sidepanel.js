@@ -17,7 +17,7 @@ import { isPageTool } from "./lib/browser/automation.js";
 import { pastedText } from "./components/pasted-text.js";
 import { picture, attachments } from "./components/images.js";
 import { checkImages } from "./lib/ai/images.js";
-import { prepare, isLoaded, loadedDetails } from "./lib/wllama/client.js";
+import { prepare, isLoaded, loadedDetails, unload } from "./lib/wllama/client.js";
 import { browserModels } from "./lib/wllama/minicpm-model.js";
 import { $, el, button, icon, translate, chatApprover, revokeChat, sectionHeading } from "./components/ui.js";
 import { settings, readSettings } from "./components/settings.js";
@@ -314,6 +314,7 @@ function render() {
   roleSelect.value = cfg.role;
   roleSelect.setAttribute("aria-label", tr("Assistant role", "Роль напарника"));
   showStats();
+  syncEject();
   const enter = cfg.sendKey === "enter";
   $("sendHint").textContent = enter ? "Enter" : "Ctrl + Enter";
   $("sendHint").title = (enter ? "Shift + Enter" : "Enter") + tr(" for a new line", " для новой строки");
@@ -398,7 +399,24 @@ const notebook = await library(
 );
 const references = mentions(input, cfg, resize, report);
 let activityTimer;
+const eject = $("gpuEject");
+function syncEject() {
+  eject.hidden = cfg.provider !== "browser" || !isLoaded(cfg);
+  eject.disabled = !!controller;
+  eject.title = tr("Unload WebGPU model from memory", "Выгрузить модель WebGPU из памяти");
+  eject.setAttribute("aria-label", eject.title);
+  if (cfg.provider === "browser" && eject.hidden) $("gpuStats").hidden = true;
+}
+eject.onclick = () => {
+  if (controller || !isLoaded(cfg)) return;
+  unload();
+  syncEject();
+  status(tr("WebGPU model unloaded. Reloads on the next request.",
+    "Модель WebGPU выгружена. Загрузится при следующем запросе."));
+};
+$("options").addEventListener("close", syncEject);
 function busy(value) {
+  syncEject();
   roleSelect.disabled = value;
   $("routerBadge").disabled = value;
   const state = $("status");

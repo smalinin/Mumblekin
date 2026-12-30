@@ -1257,6 +1257,7 @@ try {
   await click("settings");
   await panel.selectOption("[name=provider]", "browser");
   assert.ok(await panel.isHidden("#tgSpeed"));
+  assert.ok(await panel.isHidden("#gpuEject"));
   const modelLabels = await panel.locator("#gpuModel option").allTextContents();
   assert.equal(modelLabels.length, 11);
   assert.match(modelLabels.at(-2), /^MedGemma 2 E4B UD-Q8_K_XL - /);
@@ -1396,6 +1397,7 @@ try {
   await site.bringToFront();
   await panel.locator("#input").press("Control+Enter");
   await panel.waitForSelector("#permission[open]");
+  assert.ok(await panel.isDisabled("#gpuEject"));
   assert.equal(await panel.innerText("#ppSpeed"), "pp 245.0 t/s");
   assert.equal(await panel.innerText("#cacheRate"), "cache 0%");
   assert.equal(await panel.innerText("#tgSpeed"), "tg 8.6 t/s");
@@ -1424,6 +1426,16 @@ try {
     ]),
     [3, 32768, "q8_0", 8, "tool"],
   );
+  await click("gpuEject");
+  assert.ok(await panel.isHidden("#gpuEject"));
+  assert.ok(await panel.isHidden("#gpuStats"));
+  assert.equal(await panel.innerText(".assistant strong"), "Browser answer");
+  await panel.evaluate(async () => {
+    const { localFiles } = await import("./lib/wllama/local-cache.js");
+    const { browserModels } = await import("./lib/wllama/minicpm-model.js");
+    const id = "Nanbeige4.3-3B-Q6_K";
+    if (!(await localFiles(id, browserModels[id], false)).file) throw Error("Eject deleted the local copy");
+  });
   await panel.reload();
   await click("settings");
   assert.equal(await panel.inputValue("[name=provider]"), "browser");
@@ -1432,7 +1444,7 @@ try {
   await panel.keyboard.press("Escape");
   await panel.fill("#input", "Local file missing");
   await click("send");
-  await panel.waitForFunction(() => document.querySelector("#status").textContent.includes("Reselect"));
+  await panel.waitForFunction(() => document.querySelector("#status").textContent.includes("select the files again"));
   await panel.fill("#input", "/js return 8*8");
   await click("send");
   await panel.waitForSelector("#permission[open]");

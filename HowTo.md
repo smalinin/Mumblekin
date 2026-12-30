@@ -139,6 +139,8 @@ New and replaced JS tools arrive disabled with network and page access off. The 
 
 **Reasoning budget** appears when WebGPU Thinking is on. Auto (default) leaves the output limit shared between reasoning and the answer. Choose 4K, 8K, 16K, 32K, 48K or Custom (1–65,535 tokens) per model. With an explicit budget, the app reserves 25% of Max output, up to 1,024 tokens, for closing the reasoning block and answering. The displayed budget reflects this cap. For example, try 8K with 16K Max output. Enforcement depends on the model template. If generation stops at the output limit, reduce the budget or increase Max output.
 
+The **⏏** button beside the context meter unloads an idle WebGPU model from memory. It keeps the chat, file links and disk cache. The next request reloads the model.
+
 **[Inkling 2 Mini IQ2_S](https://huggingface.co/ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF/tree/main)** (8.98 GB) loads from Hugging Face or the local file `Inkling-2-Mini-GSQ-RCO-IQ2_S.gguf`. For images, enable Vision and use `mmproj-Inkling-2-Mini-BF16.gguf` (0.64 GB). Vision is off by default. The default profile uses High reasoning, a 128K context and Q8_0 KV cache. Both `n_batch` and `n_ubatch` are set to 512. The runtime can reduce the internal microbatch to fit working memory. Saved context settings take precedence.
 
 [MedGemma 2 E4B](https://huggingface.co/unsloth/medgemma-2-E4B-it-GGUF) · [MedGemma 2 26B-A4B](https://huggingface.co/AtomicChat/medgemma-2-26B-A4B-it-GGUF)
