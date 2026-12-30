@@ -139,6 +139,10 @@ New and replaced JS tools arrive disabled with network and page access off. The 
 
 **[Inkling 2 Mini IQ2_S](https://huggingface.co/ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF/tree/main)** (8.98 GB) loads from Hugging Face or the local file `Inkling-2-Mini-GSQ-RCO-IQ2_S.gguf`. For images, enable Vision and use `mmproj-Inkling-2-Mini-BF16.gguf` (0.64 GB). Vision is off by default. The default profile uses High reasoning, a 128K context and Q8_0 KV cache. Both `n_batch` and `n_ubatch` are set to 512. The runtime can reduce the internal microbatch to fit working memory. Saved context settings take precedence.
 
+[MedGemma 2 E4B](https://huggingface.co/unsloth/medgemma-2-E4B-it-GGUF) · [MedGemma 2 26B-A4B](https://huggingface.co/AtomicChat/medgemma-2-26B-A4B-it-GGUF)
+
+Both MedGemma 2 models appear at the end of the WebGPU list without ratings. They default to 128K context and batches of 512. E4B requests six CPU threads. For local Vision, select the matching BF16 projector from the same repository as the model.
+
 **[Qwen4-35B-A3B (Tarkh-v2)](https://huggingface.co/RTorney/Qwen4-35B-A3B-Tarkh-Mobile-v2)** supports contexts up to 256K. Start with 64K, Auto (Q8_0) KV cache and Thinking on and **Tool calls** for reasoning history. Verify calculations.
 
 For local loading, select `Qwen4-35B-A3B-Tarkh-v2.tarkh` and the required `qwen4_ple.tarkh` in separate fields. Together they use 14.88 GB of disk space. The PLE table uses about 5.1 GiB of system RAM. For images also select [mmproj-BF16.gguf](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/blob/main/mmproj-BF16.gguf) (0.90 GB). The Hugging Face source downloads the required files automatically. DFlash is disabled.
@@ -153,6 +157,7 @@ For local loading, select `Qwen4-35B-A3B-Tarkh-v2.tarkh` and the required `qwen4
 | --- | --- |
 | MiniCPM5 Q4_K_M and IQ3_XS | Q8_0 |
 | MiniCPM5-15B (Tarkh-v2) | Q8_0 |
+| MedGemma 2 E4B, 26B-A4B | Q8_0 |
 | Gemma 4 E2B and E4B | FP16 |
 | Qwen4-35B-A3B (Tarkh-v2) | Q8_0 |
 | Inkling 2 Mini IQ2_S, Neutrino 2 | Q8_0 |
@@ -171,7 +176,7 @@ Streaming updates statistics with each batch of reasoning or reply text. When th
 
 The preliminary WebGPU rating (★, out of 5) uses eight prompts in Terminal at 64K. Tool use accounts for 25%, calculations 20%, follow-up answers 20%, Russian 10%, generation speed 10%, KV cache reuse 5% and reliable completion 10%. The test used simulated market data on an RTX 4090. It did not assess Vision. Check calculations independently.
 
-Use the E2B Vision module (0.99 GB) from the E2B repository with Gemma 4 E2B (3.11 GB). The assistant supports text, six core tools, optional automation and enabled custom tools. Vision is available for Inkling 2 Mini, Qwen4, Gemma 4 E2B, E4B and Neutrino 2. Local generation processes chat content inside the browser. Search and Web Fetch still contact external sites with your approval.
+Use the E2B Vision module (0.99 GB) from the E2B repository with Gemma 4 E2B (3.11 GB). The assistant supports text, six core tools, optional automation and enabled custom tools. Vision is available for Inkling 2 Mini, Qwen4, MedGemma 2, Gemma 4 E2B, E4B and Neutrino 2. Local generation processes chat content inside the browser. Search and Web Fetch still contact external sites with your approval.
 
 ## Maya
 
@@ -245,7 +250,7 @@ Paste with Ctrl+V, drag a file onto the panel or click **+**. Attach up to four 
 The camera captures the visible page area. If needed, click the extension icon on the tab to grant access. Drag to crop or keep the full frame. Check for private information before clicking **Add**.
 
 - For server models, click **Load models** and save. The extension checks input format metadata. If the server omits it, enable Vision manually only if you know the model accepts images. The choice is stored per API address and model name. Explicit server restrictions cannot be overridden.
-- For Browser WebGPU, enable Vision on Inkling 2 Mini, Qwen4, Gemma 4 E2B, E4B or Neutrino 2. Hugging Face downloads the matching `mmproj` with the model. For local inference from disk, select the model files and projector. The Vision checkbox has a link to the matching module.
+- For Browser WebGPU, enable Vision on Inkling 2 Mini, Qwen4, MedGemma 2, Gemma 4 E2B, E4B or Neutrino 2. Hugging Face downloads the matching `mmproj` with the model. For local inference from disk, select the model files and projector. The Vision checkbox has a link to the matching module.
 - The extension checks image support on attachment and again before sending. Images go to the selected model for the current request, including tool steps. Attach them again for analysis in another message. Regular chats keep copies in IndexedDB. Markdown exports embed the image data. Context estimates allow roughly 1,024 tokens per image.
 
 ## Commands and context usage

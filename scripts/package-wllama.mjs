@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Run only when updating the vendored runtime. MV3 disallows blob workers.
-// Materialize the same single-thread workers as the terminal's moduleInit.
+// Materialize the inference and pthread workers as the terminal's moduleInit.
 import { readFile, writeFile, copyFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -23,7 +23,7 @@ try {
   const code = w.JSPI_STUB + new TextDecoder().decode(section);
   if (!code.includes("var Module")) throw Error("Missing Emscripten module");
   const worker = [
-    'const RUN_OPTIONS={pathConfig:{"wllama.wasm":new URL("./wllama.wasm",import.meta.url).href},nbThread:0,compat:null}',
+    'const RUN_OPTIONS={pathConfig:{"wllama.wasm":new URL("./wllama.wasm",import.meta.url).href},nbThread:Number(self.name),compat:null}',
     w.WEBGPU_POLL_PATCH_CODE,
     w.WEBGPU_BATCH_PATCH_CODE,
     "function wModuleInit(){" + code.replace("var Module", "var ___Module") + ";return Module;}",
@@ -46,12 +46,18 @@ try {
   replace(
     "      const completeCode = [",
     "      this.worker.onmessage",
-    `      // CoPilot MV3: fixed single-thread WebGPU worker, packaged alongside the WASM.
-      if (this.nbThread !== 0 || this.resources.compat || this.resources.noWebGPU) throw Error("Unsupported wllama worker settings");
-      this.worker = new Worker(new URL("./inference.js", import.meta.url),{type:"module"});
+    `      // CoPilot MV3: static WebGPU workers, packaged alongside the WASM.
+      if (this.resources.compat || this.resources.noWebGPU) throw Error("Unsupported wllama worker settings");
+      this.worker = new Worker(new URL("./inference.js", import.meta.url),{type:"module",name:String(this.nbThread)});
 `,
   );
   replace("      let mainModuleCode = moduleCode.replace", "      // CoPilot MV3:", "");
+  replace(
+    "          // pthread workers also need the rpc transport",
+    "          this.useAsyncFile,",
+    '          new URL("./pthread.js", import.meta.url).href,\n',
+  );
+  await writeFile(join(out, "pthread.js"), w.RPC_TRANSPORT_WORKER_CODE + ";\n" + code);
   await writeFile(join(out, "opfs.js"), w.OPFS_UTILS_WORKER_CODE);
   await writeFile(join(out, "inference.js"), worker);
   await writeFile(join(out, "index.js"), js);
