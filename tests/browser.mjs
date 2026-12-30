@@ -1257,14 +1257,7 @@ try {
   await click("settings");
   await panel.selectOption("[name=provider]", "browser");
   assert.ok(await panel.isHidden("#tgSpeed"));
-  assert.equal(await panel.locator("#gpuModel option").count(), 11);
-  for (const quant of ["IQ2_S", "Q2_K_XL"]) {
-    const id = "Inkling-2-Mini-GSQ-RCO-" + quant;
-    await panel.selectOption("#gpuModel", id);
-    assert.equal(await panel.inputValue("#gpuContext"), "128");
-    assert.ok((await panel.getAttribute("#gpuDownload", "href")).endsWith(id + ".gguf?download=true"));
-  }
-  await panel.selectOption("#gpuModel", "MiniCPM5-15B-A2.5B-MIX-Q4_K_M");
+  assert.equal(await panel.locator("#gpuModel option").count(), 10);
   for (const suffix of ["", "-L"]) {
     const id = "MiniCPM5-15B-A2.5B-Tarkh-v2" + suffix;
     const label = await panel.locator('#gpuModel option[value="' + id + '"]').textContent();

@@ -171,7 +171,7 @@ test("Neutrino reasoning levels reach the chat template and migrate old settings
   }
 });
 test("wllama terminal profiles and text tools", () => {
-  assert.equal(Object.keys(browserModels).length, 11);
+  assert.equal(Object.keys(browserModels).length, 10);
   assert.equal(browserProfile(miniId).miniContextK, 64);
   assert.equal(browserProfile(miniId).miniMaxTokens, 16384);
   assert.equal(defaults.max_tokens, 65536);
@@ -492,7 +492,7 @@ test("WebGPU only takes inline images with a vision projector enabled", () => {
     { type: "image_url", image_url: { url: "data:image/png;base64,YQ==" } },
   ];
   const ids = Object.keys(browserModels).filter((id) => browserModels[id].projector);
-  assert.equal(ids.length, 6);
+  assert.equal(ids.length, 5);
   for (const model of ids) {
     const cfg = { model, provider: "browser", profile: { miniVision: false } };
     assert.throws(() => checkImages(cfg));
@@ -1617,51 +1617,63 @@ test("WebGPU Full reuses the active reply on the next turn only for the same mod
   assert.ok(!JSON.stringify(session).includes("test note"));
 });
 
-for (const [quant, size] of [["IQ2_S", 8975863424], ["Q2_K_XL", 9792516224]]) {
-  test(`Inkling ${quant} defaults to 128K with 512 batches, quantized KV and an optional BF16 projector`, async () => {
-    const { browserModels, browserProfile, browserWeights, browserKVCache, kvCacheMiB, miniRequest } =
-      await import("../lib/wllama/minicpm-model.js");
-    const id = "Inkling-2-Mini-GSQ-RCO-" + quant;
-    const entry = browserModels[id];
-    assert.deepEqual([entry.batch, entry.ubatch], [512, 512]);
-    assert.equal(browserKVCache(id, "auto"), "q8_0");
-    assert.equal(kvCacheMiB(id, 32), 671.5);
-    assert.equal(browserProfile(id).miniContextK, 128);
-    assert.equal(browserProfile(id).miniPreserve, "full");
-    const messages = [
-      { role: "assistant", content: "42", reasoning_content: "test history" },
-      { role: "user", content: "Continue" },
-    ];
-    assert.equal(miniRequest({ messages }, id).messages[0].reasoning_content, "test history");
-    for (const mode of ["tools", "off"]) {
-      assert.equal(browserProfile(id, { miniPreserve: mode }).miniPreserve, mode);
-      assert.equal(miniRequest({ messages }, id, false, true, "high", mode).messages[0].reasoning_content, undefined);
-    }
-    assert.equal(browserProfile(id, { miniContextK: 64 }).miniContextK, 64);
-    assert.equal(kvCacheMiB(id, 64), 1215.5);
-    assert.equal(kvCacheMiB(id, 128), 2303.5);
-    assert.equal(browserProfile(id, { miniContextK: 16 }).miniContextK, 16);
-    assert.equal(browserProfile(id).miniVision, false);
-    assert.equal(miniRequest({ messages: [] }, id).chat_template_kwargs.reasoning_effort, "high");
-    assert.deepEqual(browserWeights(id, false), [entry]);
-    const [file, projector] = browserWeights(id, true);
-    assert.ok(file.url.endsWith("/" + id + ".gguf"));
-    assert.ok(projector.url.endsWith("/mmproj-Inkling-2-Mini-BF16.gguf"));
-    assert.deepEqual([file.size, projector.size], [size, 641806176]);
-  });
-}
+test("Inkling IQ2_S defaults to 128K with 512 batches, quantized KV and an optional BF16 projector", async () => {
+  const { browserModels, browserProfile, browserWeights, browserKVCache, kvCacheMiB, miniRequest } =
+    await import("../lib/wllama/minicpm-model.js");
+  const id = "Inkling-2-Mini-GSQ-RCO-IQ2_S";
+  const entry = browserModels[id];
+  assert.deepEqual([entry.batch, entry.ubatch], [512, 512]);
+  assert.equal(browserKVCache(id, "auto"), "q8_0");
+  assert.equal(kvCacheMiB(id, 32), 671.5);
+  assert.equal(browserProfile(id).miniContextK, 128);
+  assert.equal(browserProfile(id).miniPreserve, "full");
+  const messages = [
+    { role: "assistant", content: "42", reasoning_content: "test history" },
+    { role: "user", content: "Continue" },
+  ];
+  assert.equal(miniRequest({ messages }, id).messages[0].reasoning_content, "test history");
+  for (const mode of ["tools", "off"]) {
+    assert.equal(browserProfile(id, { miniPreserve: mode }).miniPreserve, mode);
+    assert.equal(miniRequest({ messages }, id, false, true, "high", mode).messages[0].reasoning_content, undefined);
+  }
+  assert.equal(browserProfile(id, { miniContextK: 64 }).miniContextK, 64);
+  assert.equal(kvCacheMiB(id, 64), 1215.5);
+  assert.equal(kvCacheMiB(id, 128), 2303.5);
+  assert.equal(browserProfile(id, { miniContextK: 16 }).miniContextK, 16);
+  assert.equal(browserProfile(id).miniVision, false);
+  assert.equal(miniRequest({ messages: [] }, id).chat_template_kwargs.reasoning_effort, "high");
+  assert.deepEqual(browserWeights(id, false), [entry]);
+  const [file, projector] = browserWeights(id, true);
+  assert.ok(file.url.endsWith("/" + id + ".gguf"));
+  assert.ok(projector.url.endsWith("/mmproj-Inkling-2-Mini-BF16.gguf"));
+  assert.deepEqual([file.size, projector.size], [8975863424, 641806176]);
+});
 
 test("Retired Qwen4 M profiles keep local source and settings without changing remote models", async () => {
-  const { migrateQwenProfile } = await import("../lib/wllama/minicpm-model.js");
+  const { migrateBrowserProfiles } = await import("../lib/wllama/minicpm-model.js");
   const id = "Qwen4-35B-A3B-Tarkh-v2";
   const old = id + "-M";
   const saved = { miniModel: old, miniContextK: 128, miniSource: "file", miniPreserve: "off" };
-  const migrated = migrateQwenProfile({ provider: "browser", model: old, profiles: { [old]: saved } });
+  const migrated = migrateBrowserProfiles({ provider: "browser", model: old, profiles: { [old]: saved } });
   assert.equal(migrated.model, id);
   assert.equal(migrated.profile.miniModel, id);
   assert.equal(migrated.profile.miniSource, "file");
   assert.equal(migrated.profile.miniContextK, 128);
   assert.equal(migrated.profile.miniPreserve, "off");
   assert.equal(migrated.profiles[old], undefined);
-  assert.equal(migrateQwenProfile({ provider: "local", model: old, browserModel: old }).model, old);
+  assert.equal(migrateBrowserProfiles({ provider: "local", model: old, browserModel: old }).model, old);
+});
+
+test("Retired Inkling XL switches to IQ2_S without overwriting its settings", async () => {
+  const { browserModels, browserProfile, migrateBrowserProfiles } = await import("../lib/wllama/minicpm-model.js");
+  const old = "Inkling-2-Mini-GSQ-RCO-Q2_K_XL";
+  const id = "Inkling-2-Mini-GSQ-RCO-IQ2_S";
+  assert.ok(!Object.hasOwn(browserModels, old));
+  const saved = browserProfile(id, { miniContextK: 64 });
+  const result = migrateBrowserProfiles({
+    provider: "browser", model: old, profiles: { [old]: { miniContextK: 128 }, [id]: saved },
+  });
+  assert.equal(result.model, id);
+  assert.equal(result.profile, saved);
+  assert.equal(result.profiles[old], undefined);
 });
