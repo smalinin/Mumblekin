@@ -171,7 +171,7 @@ test("Neutrino reasoning levels reach the chat template and migrate old settings
   }
 });
 test("wllama terminal profiles and text tools", () => {
-  assert.equal(Object.keys(browserModels).length, 10);
+  assert.equal(Object.keys(browserModels).length, 9);
   assert.equal(browserProfile(miniId).miniContextK, 64);
   assert.equal(browserProfile(miniId).miniMaxTokens, 16384);
   assert.equal(defaults.max_tokens, 65536);
@@ -1553,7 +1553,7 @@ test("WebGPU preserves reasoning only within the selected scope and model", asyn
   assert.deepEqual(fields(miniRequest({ messages }, nan, false, false)), ["", "", "", ""]);
   for (const miniPreserve of ["off", "tools"])
     assert.equal(browserProfile(nan, { miniPreserve }).miniPreserve, miniPreserve);
-  for (const variant of ["MIX-Q4_K_M", "MIX-IQ3_XS", "Tarkh-v2", "Tarkh-v2-L"]) {
+  for (const variant of ["MIX-Q4_K_M", "MIX-IQ3_XS", "Tarkh-v2"]) {
     const id = "MiniCPM5-15B-A2.5B-" + variant;
     assert.equal(browserProfile(id).miniPreserve, "full");
     assert.equal(browserProfile(id).miniThinking, true);
@@ -1676,4 +1676,19 @@ test("Retired Inkling XL switches to IQ2_S without overwriting its settings", as
   assert.equal(result.model, id);
   assert.equal(result.profile, saved);
   assert.equal(result.profiles[old], undefined);
+});
+
+test("Retired MiniCPM5 Tarkh v2-L switches to v2 and keeps the local source", async () => {
+  const { browserModels, migrateBrowserProfiles } = await import("../lib/wllama/minicpm-model.js");
+  const id = "MiniCPM5-15B-A2.5B-Tarkh-v2";
+  const old = id + "-L";
+  assert.ok(!Object.hasOwn(browserModels, old));
+  const result = migrateBrowserProfiles({
+    provider: "browser", model: old, profile: { miniModel: old, miniSource: "file", miniContextK: 128 },
+  });
+  assert.equal(result.model, id);
+  assert.equal(result.browserModel, id);
+  assert.equal(result.profile.miniModel, id);
+  assert.equal(result.profile.miniSource, "file");
+  assert.equal(result.profile.miniContextK, 128);
 });
