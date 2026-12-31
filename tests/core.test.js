@@ -1569,7 +1569,7 @@ test("Qwen4 reasoning levels select the template effort and matching sampling mo
   }
 });
 
-test("Qwen4 GGUF always loads PLE, only adds BF16 for Vision and supports up to 256k", async () => {
+test("Qwen4 GGUF always loads PLE, only adds BF16 for Vision and supports 256k on the default card", async () => {
   const { browserProfile, browserWeights, browserKVCache, kvCacheMiB } = await import("../lib/wllama/minicpm-model.js");
   const id = "Qwen4-35B-A3B-GSQ-RCO-IQ2_S-PLE_Q2_MSE";
   const [main, ple, projector] = browserWeights(id, true);
@@ -1843,7 +1843,7 @@ test("Only Qwen4 Q1 and Q2-MSE use built-in MTP with two proposals", async () =>
   const { browserModels } = await import("../lib/wllama/minicpm-model.js");
   const enabled = [];
   for (const [id, model] of Object.entries(browserModels)) {
-    const options = runtimeOptions(null, model, "q8_0");
+    const options = runtimeOptions({vram:16}, model, "q8_0");
     if (options.spec_type) {
       enabled.push(id);
       assert.equal(options.spec_type, "draft-mtp");
@@ -1858,9 +1858,9 @@ test("WebGPU load options, quantized KV, seed zero and saved runtime profiles", 
   const { runtimeOptions, runtimeProfile } = await import("../lib/wllama/runtime-settings.js");
   const { browserProfile, browserProfiles, miniRequest } = await import("../lib/wllama/minicpm-model.js");
   const id = "Qwen4-35B-A3B-GSQ-RCO-IQ2_S-PLE_Q2_MSE";
-  const entry = { ple: {} };
+  const entry = { batch: 512, ubatch: 512 };
   assert.deepEqual(runtimeOptions(null, entry, "q8_0"), { n_batch: 512, n_ubatch: 512, flash_attn: true });
-  const rt = { batch: 256, ubatch: 128, seed: 0, threads: 6, flash: false, idle: 5 };
+  const rt = { vram: 16, batch: 256, ubatch: 128, seed: 0, threads: 6, flash: false, idle: 5 };
   const profile = browserProfile(id, { miniRuntime: rt });
   assert.deepEqual(browserProfiles({ [id]: profile })[id].miniRuntime, rt);
   const opts = runtimeOptions(rt, entry, "f16");
@@ -1984,4 +1984,32 @@ test("manual /compress ignores tools and auto mode and reports the retained tail
   assert.equal(await run(), 0);
   assert.deepEqual(summaries, [["Notes", 2, false]]);
   assert.equal(session.entries.length, 4);
+});
+
+test("Qwen4 VRAM profiles match wllama and enable MTP only for fully resident experts", async () => {
+  const { browserModels, browserProfile, browserKVCache, estimatedVramMiB } = await import("../lib/wllama/minicpm-model.js");
+  const { runtimeOptions } = await import("../lib/wllama/runtime-settings.js");
+  const { qwen4Config } = await import("../lib/wllama/qwen4-config.js");
+  for (const [id, entry] of Object.entries(browserModels).filter(([, m]) => m.ple)) {
+    assert.equal(browserProfile(id).miniRuntime.vram, 12);
+    assert.equal(runtimeOptions(null, entry, "auto").moe_cache_mib, 6144);
+    for (const vram of [12,16,20,24]) {
+      for (const k of [64,128,256,512,1024]) {
+        const {miniRuntime,miniContextK} = browserProfile(id,{miniRuntime:{vram},miniContextK:k});
+        if (k > 256 && vram < 24) { assert.equal(miniContextK,128); continue; }
+        assert.equal(miniContextK,k);
+        const kv = browserKVCache(id,"auto",k,miniRuntime);
+        const preset = qwen4Config(vram,k);
+        assert.equal(kv,preset.cache_type_k);
+        assert.deepEqual(runtimeOptions(miniRuntime,entry,kv,k),{
+          ...preset, ...(vram >= 16 && {spec_type:"draft-mtp",spec_draft_n_max:2}),
+        });
+        assert.ok(Number.isFinite(estimatedVramMiB(id,k,"auto",null,miniRuntime)));
+      }
+    }
+    const manual = runtimeOptions({vram:12,batch:128,threads:3},entry,"q8_0",256);
+    assert.equal(manual.n_threads,3);
+    assert.equal(manual.n_ubatch,128);
+    assert.equal(manual.cache_type_v,"q8_0");
+  }
 });

@@ -30,7 +30,7 @@ import {
 import { probeGPU } from "../lib/wllama/models.js";
 
 export function webgpu(cfg, fields) {
-  const runtime = runtimeEditor($("gpuRuntime"), tr, refresh);
+  const runtime = runtimeEditor($("gpuRuntime"), tr, refresh, $("gpuContext"));
   const picker = $("gpuModel"),
     source = $("gpuSource"),
     file = $("gpuFile"),
@@ -114,8 +114,10 @@ export function webgpu(cfg, fields) {
     }
   }
   function refresh() {
-    const entry = browserModels[model],
-      p = profile();
+    const entry = browserModels[model];
+    runtime.contexts(entry);
+    const p = profile();
+    const formatKV = choice => browserKVCache(model, choice, +context.value, p.miniRuntime);
     $("gpuRating").textContent = entry.rating == null
       ? tr(...entry.category)
       : "★ " + entry.rating.toFixed(1) + " / 5 · " + tr("Terminal rating", "Оценка в терминале");
@@ -127,7 +129,7 @@ export function webgpu(cfg, fields) {
     $("gpuFileLabel").hidden = !fromFile();
     $("gpuSelected").textContent = (!isCachedCopy(chosen()) && chosen()?.name) || entry.url.split("/").pop();
     file.accept = entry.extension || ".gguf";
-    kv.options[0].textContent = "Auto (" + pretty(browserKVCache(model)) + ")";
+    kv.options[0].textContent = "Auto (" + pretty(formatKV("auto")) + ")";
     $("gpuPle").hidden = !entry.ple;
     ple.hidden = !fromFile();
     if (entry.ple) {
@@ -143,11 +145,12 @@ export function webgpu(cfg, fields) {
         entry.projector.url.split("/").pop() + " · " + format(entry.projector.size);
     }
     const gib =
-      estimatedVramMiB(model, +context.value, kv.value, p.miniVision ? entry.projector : null) / 1024;
-    $("gpuSize").textContent = "VRAM ≈ " + gib.toFixed(2) + " GiB";
-    $("gpuKVSize").textContent = "KV ≈ " + Math.round(kvCacheMiB(model, +context.value, kv.value)) + " MiB";
-    runtime.refresh(entry, browserKVCache(model, kv.value), fields.provider.value === "browser");
-    $("gpuMemorySummary").textContent = context.value + "K · " + pretty(browserKVCache(model, kv.value));
+      estimatedVramMiB(model, +context.value, kv.value, p.miniVision ? entry.projector : null, p.miniRuntime) / 1024;
+    $("gpuSize").textContent = "VRAM ≈ " + gib.toFixed(2) + " GiB" +
+      (entry.ple && gib > p.miniRuntime.vram ? tr(" · exceeds profile", " · превышает профиль") : "");
+    $("gpuKVSize").textContent = "KV ≈ " + Math.round(kvCacheMiB(model, +context.value, kv.value, p.miniRuntime)) + " MiB";
+    runtime.refresh(entry, formatKV(kv.value), fields.provider.value === "browser");
+    $("gpuMemorySummary").textContent = context.value + "K · " + pretty(formatKV(kv.value));
     budget.closest("label").hidden = !p.miniThinking;
     custom.closest("label").hidden = custom.disabled = !p.miniThinking || budget.value !== "custom";
     const limit = reasoningBudget(p.miniBudget, p.miniMaxTokens);
@@ -175,9 +178,7 @@ export function webgpu(cfg, fields) {
     keep.checked = p.miniCacheLocal;
     kv.value = p.miniKVCache;
     runtime.apply(p.miniRuntime);
-    context.querySelector('option[value="256"]')?.remove();
-    if (browserModels[model].maxContextK === 256) context.add(new Option("256K", "256"));
-    context.value = p.miniContextK;
+    runtime.contexts(browserModels[model], p.miniContextK);
     const levels = browserModels[model].efforts;
     thinking.closest("label").hidden = !!levels;
     effort.closest("label").hidden = !levels;

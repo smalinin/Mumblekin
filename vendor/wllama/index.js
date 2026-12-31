@@ -935,10 +935,7 @@ function qwen4LayerFormats(variant, layer) {
 function qwen4IndexerTopK(budget, override) {
   check(budget === 2048 || budget === 4096, "Qwen4 indexer_budget");
   const topK = override === void 0 ? budget : override;
-  check(
-    topK === 2048 || topK === 4096,
-    "tarkh_indexer_top_k must be 2048 or 4096"
-  );
+  check(topK === 2048 || topK === 4096, "indexer_top_k must be 2048 or 4096");
   return topK;
 }
 function qwen4Gguf(main, table, topK) {
@@ -3941,7 +3938,7 @@ var ProxyToWorker = class {
     }
   }
   // rpc: channels are SharedArrayBuffer rings to the rpc workers, env is set before the wasm starts
-  moduleInit(ggufFiles, rpc, ple, pleInRam = true) {
+  moduleInit(ggufFiles, rpc, ple, pleInRam = true, moeInRam = false, moeResidentMiB = 0, widePrefill = false) {
     return __async(this, null, function* () {
       let wasmModule;
       let moduleCode;
@@ -5798,7 +5795,7 @@ var _Wllama = class _Wllama {
    */
   loadModel(_0) {
     return __async(this, arguments, function* (ggufBlobsOrModel, params = {}) {
-      var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z, _A, _B, _C;
+      var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z, _A, _B, _C, _D, _E, _F, _G, _H, _I, _J;
       let blobs;
       if (ggufBlobsOrModel instanceof Model) {
         const model = ggufBlobsOrModel;
@@ -5843,17 +5840,17 @@ var _Wllama = class _Wllama {
         const { files, spec, ple } = yield prepareTarkhFiles(
           blobs,
           params.spec_draft_model,
-          params.tarkh_indexer_top_k
+          params.indexer_top_k
         );
         modelFiles = yield prepareBlobs(
           files,
           !spec && params.spec_draft_model instanceof Blob ? params.spec_draft_model : void 0,
           loraBlobs,
-          params.tarkh_indexer_top_k
+          params.indexer_top_k
         );
         qwenPle = ple != null ? ple : modelFiles.ple;
         if (qwenPle) {
-          if (params.tarkh_indexer_top_k !== void 0 && ((_d = params.kv_overrides) == null ? void 0 : _d["qwen4exp.attention.indexer.top_k"]) !== void 0) {
+          if (params.indexer_top_k !== void 0 && ((_d = params.kv_overrides) == null ? void 0 : _d["qwen4exp.attention.indexer.top_k"]) !== void 0) {
             throw new Error("Set the Qwen4 indexer budget only once");
           }
           const quantizedV = params.cache_type_v === "q8_0" || params.cache_type_v === "q4_0";
@@ -5921,6 +5918,37 @@ var _Wllama = class _Wllama {
         ...modelFiles.loras.slice(loraBlobs.length).map((f) => ({ path: `/models/${f.name}`, scale: 1 }))
       ];
       const workerResources = this.getWorkerResources();
+      const cache = (_r = params.moe_cache_mib) != null ? _r : 0;
+      if (!Number.isInteger(cache) || cache < 0 || cache > 2147483647)
+        throw new WllamaError("Invalid moe_cache_mib: " + cache, "load_error");
+      const allQwen4Layers = modelFiles.ple && (((_s = params.n_gpu_layers) != null ? _s : 999) > 40 || params.n_gpu_layers === -1);
+      const defaultBatch = allQwen4Layers && !params.moe_experts_in_ram && !params.moe_cpu && !params.moe_disk && isSupportWebGPU() ? 1024 : void 0;
+      const canPinLayers = allQwen4Layers && params.moe_experts_in_ram && !params.spec_type;
+      const widePrefill = !!modelFiles.ple && !!params.moe_experts_in_ram && cache >= 4096 && ((_t = params.n_ubatch) != null ? _t : 0) > 32;
+      const autoResident = canPinLayers && (widePrefill || cache >= 6144) ? cache - (cache >= 8192 ? 1024 : 2048) : 0;
+      const resident = (_u = params.moe_resident_mib) != null ? _u : autoResident;
+      if (!Number.isInteger(resident) || resident < 0 || resident > 0 && (!canPinLayers || resident >= cache))
+        throw new WllamaError(
+          "moe_resident_mib needs Qwen4 split GGUF, all layers on WebGPU, RAM experts, no draft and room for dynamic caching",
+          "load_error"
+        );
+      if (params.moe_experts_in_ram) {
+        if (!cache || params.n_gpu_layers === 0 || !isSupportWebGPU() || !canUseAsyncFileRead(workerResources.compat))
+          throw new WllamaError(
+            "moe_experts_in_ram requires WebGPU, async file reads and a positive moe_cache_mib",
+            "load_error"
+          );
+        if (params.moe_cpu || params.moe_disk || params.rpc_workers)
+          throw new WllamaError(
+            "moe_experts_in_ram cannot be combined with moe_cpu, moe_disk or RPC workers",
+            "load_error"
+          );
+        params = __spreadProps(__spreadValues({}, params), {
+          moe_disk: true,
+          rpc_workers: 0,
+          n_ubatch: (_v = params.n_ubatch) != null ? _v : 32
+        });
+      }
       if (params.n_gpu_layers === 0) {
         workerResources.noWebGPU = true;
       } else if (isFirefox() && isSupportWebGPU() && (workerResources.compat || isSupportJSPI())) {
@@ -5934,10 +5962,10 @@ var _Wllama = class _Wllama {
         workerResources,
         this.useMultiThread ? nbThreads : 0,
         // 0 means disable pthread
-        (_r = this.config.suppressNativeLog) != null ? _r : false,
+        (_w = this.config.suppressNativeLog) != null ? _w : false,
         this.logger()
       );
-      let logLevel = (_s = params.log_level) != null ? _s : 2 /* INFO */;
+      let logLevel = (_x = params.log_level) != null ? _x : 2 /* INFO */;
       if (this.config.suppressNativeLog) {
         logLevel = 9999;
       }
@@ -5962,7 +5990,10 @@ var _Wllama = class _Wllama {
           modelFiles.all,
           rpc,
           qwenPle,
-          params.tarkh_ple_in_ram
+          params.ple_in_ram,
+          params.moe_experts_in_ram,
+          resident,
+          widePrefill
         );
         this.logger().debug("Calling wllamaStart...");
         const startResult = yield proxy.wllamaStart();
@@ -5979,13 +6010,13 @@ var _Wllama = class _Wllama {
           // model files are read from JS, there is no file to mmap; refer to README-dev.md for more details
           use_mmap: false,
           use_mlock: false,
-          n_gpu_layers: (_t = params.n_gpu_layers) != null ? _t : 99999,
-          token_embd_on_gpu: (_u = params.token_embd_on_gpu) != null ? _u : true,
+          n_gpu_layers: (_y = params.n_gpu_layers) != null ? _y : 99999,
+          token_embd_on_gpu: (_z = params.token_embd_on_gpu) != null ? _z : true,
           moe_cpu: params.moe_cpu,
           moe_disk: params.moe_disk,
           moe_cache_mib: params.moe_cache_mib,
           rpc_mem_max: rpcMemMax,
-          n_ctx: (_v = params.n_ctx) != null ? _v : modelFiles.dory2 ? 5120 : 1024,
+          n_ctx: (_A = params.n_ctx) != null ? _A : modelFiles.dory2 ? 5120 : 1024,
           n_threads: this.useMultiThread ? nbThreads : 1,
           n_ctx_auto: false,
           // not supported for now
@@ -5993,8 +6024,8 @@ var _Wllama = class _Wllama {
           model_paths: modelFiles.llm.map((f) => `models/${f.name}`),
           embeddings: params.embeddings,
           offload_kqv: params.offload_kqv,
-          n_batch: params.n_batch,
-          n_ubatch: params.n_ubatch,
+          n_batch: (_B = params.n_batch) != null ? _B : defaultBatch,
+          n_ubatch: (_C = params.n_ubatch) != null ? _C : defaultBatch,
           n_ctx_checkpoints: params.n_ctx_checkpoints,
           checkpoint_min_step: params.checkpoint_min_step,
           pooling_type: params.pooling_type,
@@ -6009,8 +6040,8 @@ var _Wllama = class _Wllama {
           cache_type_k: params.cache_type_k,
           cache_type_v: params.cache_type_v,
           // with unified KV, all sequences share one n_ctx cache, so each request can still use the full context
-          n_parallel: (_w = params.n_parallel) != null ? _w : 4,
-          kv_unified: (_x = params.kv_unified) != null ? _x : true,
+          n_parallel: (_D = params.n_parallel) != null ? _D : 4,
+          kv_unified: (_E = params.kv_unified) != null ? _E : true,
           flash_attn: params.flash_attn,
           swa_full: params.swa_full,
           chat_template: params.chat_template,
@@ -6039,7 +6070,7 @@ var _Wllama = class _Wllama {
           spec_draft_p_min: params.spec_draft_p_min,
           spec_draft_threads: params.spec_draft_threads,
           spec_draft_threads_batch: params.spec_draft_threads_batch,
-          spec_type: (_z = params.spec_type) != null ? _z : (_y = modelFiles.draft) == null ? void 0 : _y.spec_type,
+          spec_type: (_G = params.spec_type) != null ? _G : (_F = modelFiles.draft) == null ? void 0 : _F.spec_type,
           spec_ngram_simple_size_n: params.spec_ngram_simple_size_n,
           spec_ngram_simple_size_m: params.spec_ngram_simple_size_m,
           spec_ngram_simple_min_hits: params.spec_ngram_simple_min_hits,
@@ -6112,14 +6143,14 @@ var _Wllama = class _Wllama {
       this.chatDefaults = {};
       if (modelFiles.dory2) {
         this.chatDefaults = __spreadProps(__spreadValues({}, DORY2_CHAT_PROFILE), {
-          reasoning_budget_tokens: (_A = params.reasoning_budget_tokens) != null ? _A : DORY2_CHAT_PROFILE.reasoning_budget_tokens,
+          reasoning_budget_tokens: (_H = params.reasoning_budget_tokens) != null ? _H : DORY2_CHAT_PROFILE.reasoning_budget_tokens,
           chat_template_kwargs: __spreadValues({
-            enable_thinking: (_B = params.reasoning) != null ? _B : true
+            enable_thinking: (_I = params.reasoning) != null ? _I : true
           }, params.default_template_kwargs)
         });
       } else if (qwenPle) {
         this.chatDefaults.chat_template_kwargs = __spreadValues({
-          enable_thinking: (_C = params.reasoning) != null ? _C : false
+          enable_thinking: (_J = params.reasoning) != null ? _J : false
         }, params.default_template_kwargs);
       } else if (params.default_template_kwargs) {
         this.chatDefaults.chat_template_kwargs = params.default_template_kwargs;
