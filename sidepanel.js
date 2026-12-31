@@ -27,7 +27,7 @@ import { attachCommands, parseCommand, changeReasoning, directCommand } from "./
 import { customEditor } from "./components/custom-tools.js";
 import { activeTools, tools } from "./lib/tools/index.js";
 import { thinkingCard, thinkingView } from "./lib/ai/thinking.js";
-import { runAgent, usage } from "./lib/ai/agent.js";
+import { runAgent, usage, compressibleCount } from "./lib/ai/agent.js";
 import { tr, createWebClient } from "./lib/ai/web-client.js";
 import { artifacts } from "./components/artifacts.js";
 import { renderMarkdown, watchMarkdownWidth } from "./lib/ai/markdown.js";
@@ -94,6 +94,16 @@ function copy(get) {
   });
 }
 function message(entry, preview = entry.content) {
+  if (entry.role === "summary") {
+    const card = el("details");
+    const body = el("div");
+    renderMarkdown(body, entry.content);
+    card.append(el("summary", tr("Messages summarized · ", "Сжато сообщений · ") + entry.count), body);
+    const block = el("article", null, "tool");
+    block.append(copy(() => entry.content), card);
+    chat.append(block);
+    return block;
+  }
   if (entry.role === "thinking") {
     if (cfg.showThinking) chat.append(thinkingCard(tr, entry.content, entry.ms));
     return;
@@ -661,8 +671,13 @@ async function send(replay) {
     );
     return;
   }
-  if (manual && !session.entries.some((e) => e.role === "user")) {
-    status(tr("No history to compress", "Нет истории для сжатия"));
+  if (manual && !compressibleCount(session, cfg)) {
+    commands.close();
+    input.value = "";
+    blocks.clear();
+    resize();
+    status(tr("No older messages to summarize.", "Пока нечего сжимать.") +
+      tr(" Keep messages · ", " Оставить сообщений · ") + cfg.keepMessages);
     return;
   }
   const index = replay ? session.entries.indexOf(replay.entry) : -1;
@@ -826,6 +841,17 @@ async function send(replay) {
           meter();
         }
       },
+      finishReply: finish,
+      onSummary(content, count, beforePrompt) {
+        const entry = { role: "summary", content, count };
+        if (beforePrompt) {
+          const user = chat.lastElementChild;
+          session.entries.splice(-1, 0, entry);
+          chat.insertBefore(message(entry), user);
+        } else append(entry);
+        promptUsage = live = null;
+        meter();
+      },
       onRoute: toolCount,
       manual,
       onContext(stats) {
@@ -896,13 +922,14 @@ async function send(replay) {
       },
     });
     finish();
-    status(manual ? tr("Messages compressed", "Сжато сообщений") + " · " + compressed : "");
+    status(manual ? tr("Messages compressed", "Сжато сообщений") + " · " + compressed : compressed || "");
   } catch (e) {
     trace?.discard();
     finish(true);
     if (direct && !signal.aborted && e.name !== "NotAllowedError")
       recordCommand(prompt + "\n\n" + e.message, true);
-    status(signal.aborted ? tr("Stopped", "Остановлено") : e.message);
+    const reason = signal.aborted ? tr("Stopped", "Остановлено") : e.message;
+    status(manual ? tr("Compression failed. History preserved. ", "Сжатие не выполнено. История сохранена. ") + reason : reason);
   } finally {
     tab?.close();
     session.pending = false;

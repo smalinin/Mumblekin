@@ -1909,3 +1909,79 @@ test("Qwen4 replay retains matching function IDs and reasoning only for local Fu
   assert.deepEqual(replayTools(session, { ...cfg, profile: { ...cfg.profile, miniPreserve: "tools" } }, [entry], 5000).restore([entry]), [entry]);
   assert.doesNotMatch(JSON.stringify(session), /test-call|test-id/);
 });
+
+test("large tool result is summarized before the next request even on the first turn", async t => {
+  let round = 0;
+  t.mock.method(globalThis, "fetch", async (_, options) => {
+    const body = JSON.parse(options.body);
+    let message;
+    if (++round === 1) {
+      message = { tool_calls: [{ id: "read1", function: { name: "read_current_tab", arguments: "{}" } }] };
+    } else if (round === 2) {
+      assert.ok(!body.tools);
+      assert.match(body.messages.at(-1).content, /page-data/);
+      message = { content: "Notes about page" };
+    } else {
+      assert.equal(body.messages.at(-1).content, "Read");
+      assert.ok(body.messages.some(m => m.content === "Notes about page"));
+      assert.ok(!body.messages.some(m => m.role === "tool" || m.tool_calls));
+      message = { content: "Done" };
+    }
+    return Response.json({ choices: [{ message }] });
+  });
+  await runAgent({
+    cfg: { ...defaults, context: 16384, max_tokens: 2048, summaryTokens: 512, compactPercent: 50 },
+    session: { entries: [{role:"user", content:"Read"}] },
+    approve() {}, tab: { read: async () => ({ text: "page-data" + "я".repeat(12000) }), verify: async () => {} },
+    signal: AbortSignal.timeout(2000), status() {}, log() {}, delta() {},
+  });
+  assert.equal(round, 3);
+});
+
+test("post-answer compaction commits only successful summaries and keeps the final answer", async t => {
+  let fail = false, summaries = 0;
+  t.mock.method(globalThis, "fetch", async (_, options) => {
+    const body = JSON.parse(options.body);
+    if (body.tools) return Response.json({ choices: [{message:{content:"Done"}}], usage:{total_tokens:240000} });
+    summaries++;
+    return Response.json({choices:[{message:{content:fail ? "x".repeat(10000) : "Notes"}}]});
+  });
+  for (fail of [false, true]) {
+    const session = { entries: [{role:"user",content:"Earlier".repeat(100)}, {role:"assistant",content:"old"}, {role:"user",content:"Read"}] };
+    const warning = await runAgent({
+      cfg: { ...defaults, keepMessages: 2, loopGuard: false }, session,
+      signal: AbortSignal.timeout(2000), status() {}, delta(content) { session.entries.push({role:"assistant",content}); },
+    });
+    assert.equal(session.entries.at(-1).content, "Done");
+    assert.equal(session.memory, fail ? undefined : "Notes");
+    assert.equal(session.covered, fail ? undefined : 2);
+    assert.equal(!!warning, fail);
+  }
+  assert.equal(summaries, 2);
+});
+
+test("manual /compress ignores tools and auto mode and reports the retained tail", async t => {
+  const { compressibleCount } = await import("../lib/ai/agent.js");
+  const cfg = { ...defaults, autoCompact: false, keepMessages: 2, context: 8192, max_tokens: 2048 };
+  const session = { entries: ["user","assistant","user","assistant"].map((role, i) => ({
+    role, content: "entry-" + i + " " + "data".repeat(100),
+  })) };
+  const summaries = [];
+  t.mock.method(globalThis, "fetch", async (_, options) => {
+    const body = JSON.parse(options.body);
+    assert.equal(body.stream, false);
+    assert.equal(body.tools, undefined);
+    assert.equal(body.max_tokens, 2048);
+    assert.match(body.messages[1].content, /entry-1/);
+    assert.doesNotMatch(body.messages[1].content, /entry-2/);
+    return Response.json({choices:[{message:{content:"Notes"},finish_reason:"stop"}]});
+  });
+  const run = () => runAgent({ cfg, session, manual:true, signal:AbortSignal.timeout(2000),
+    status() {}, delta() {}, onSummary(...args) { summaries.push(args); } });
+  assert.equal(compressibleCount(session, cfg), 2);
+  assert.equal(await run(), 2);
+  assert.equal(compressibleCount(session, cfg), 0);
+  assert.equal(await run(), 0);
+  assert.deepEqual(summaries, [["Notes", 2, false]]);
+  assert.equal(session.entries.length, 4);
+});

@@ -202,7 +202,7 @@ Defaults include 128k context (up to 256k), 65,536 output tokens, an 8,192-token
 | MiniCPM5 Q4_K_M and IQ3_XS | Q8_0 |
 | MedGemma 2 E4B, 26B-A4B | Q8_0 |
 | Gemma 4 E2B and E4B | FP16 |
-| Qwen4-35B-A3B (Q2-MSE, Q1) | Q8_0 |
+| Qwen4-35B-A3B (IQ2-S  ple=Q2-MSE), Qwen4-35B-A3B (IQ2-S  ple=Q1) | Q8_0 |
 | Inkling 2 Mini IQ2_S, Neutrino 2 | Q8_0 |
 | Nanbeige4.3 Q6_K | Q4_0 |
 
@@ -496,6 +496,10 @@ Enter `{"n":4}` as test arguments. Expect `{"square":16}`. Use `{}` for a functi
 **Generation → Calls.** Set a budget of 1–512 calls per request, default 64. Every function counts separately, even in a batch. When more calls are needed, stop or double the limit up to 512 for this request. The next message uses your saved setting.
 
 **Chat history and context compaction.** Autosave determines whether new chats are saved or temporary. Turning it off leaves saved chats in history. Automatic compaction starts at 80% context usage by default, or when there is too little space for a reply. The latest 10 messages are retained verbatim when space permits. The summary is capped at 8,192 tokens or a quarter of the context, whichever is smaller. Use `/compress` to apply the same rules manually. The original conversation remains visible. If compaction fails, the previous summary stays in place.
+
+Context is checked before sending a message, after each batch of tool calls and after the final answer. When space runs low, the model summarizes earlier steps for the current request. The original prompt stays intact. Calls and their results are handled together. Compaction never interrupts generation, including Thinking.
+
+Expand **Messages summarized** to read the notes. The `/compress` command works even when automatic compaction is off. If all messages fit in the protected history, a hint appears without a model request.
 
 **Loop protection.** Configure thresholds for repeated text, identical calls, recurring errors and alternating A/B calls. The first detection asks the model to change approach. The next stops execution. Transient server errors allow two additional attempts per request by default. The timeout defaults to 600 seconds. During streaming each batch of data, including reasoning and tool calls, restarts the countdown. Without streaming it covers the entire attempt. Set it between 1 and 21,600 seconds (6 hours) in Loop protection.
 
