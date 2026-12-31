@@ -20,7 +20,7 @@ Third-party components retain their own licenses.
   Parts of the panel workflow and tool result handling were adapted
   for the assistant. Apache License 2.0, vendor/webmcp-extension.LICENSE.
   https://github.com/GoogleChromeLabs/webmcp-extension
-- wllama 4.1.0 (smalinin/wllama 1d9b8af with updated Qwen4 template, WASM SHA-256 prefix 09e272d2), Xuan Son NGUYEN, MIT. See vendor/wllama/LICENCE.
+- wllama 4.1.0 (smalinin/wllama 4a48fc1 with updated Qwen4 template, WASM SHA-256 prefix b75daa40), Xuan Son NGUYEN, MIT. See vendor/wllama/LICENCE.
   The extension packages the runtime with separate worker scripts.
 - llama.cpp and the adapted JavaScript sandbox, The ggml authors,
   MIT. See vendor/llama-cpp.LICENSE.

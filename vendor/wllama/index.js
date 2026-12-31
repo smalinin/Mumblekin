@@ -171,6 +171,8 @@ var parseHeader = (bytes) => {
   const kvs = [];
   let alignment = 32;
   let splitCount = 0;
+  let splitNo = -1;
+  let splitTensors = 0;
   let arch = "";
   let generalType = "";
   for (let i = 0; i < nKv; i++) {
@@ -181,6 +183,10 @@ var parseHeader = (bytes) => {
       alignment = r.u32();
     } else if (key === KEY_SPLIT_COUNT && type === 2 /* UINT16 */) {
       splitCount = r.u16();
+    } else if (key === KEY_SPLIT_NO && type === 2 /* UINT16 */) {
+      splitNo = r.u16();
+    } else if (key === KEY_SPLIT_TENSORS_COUNT && type === 5 /* INT32 */) {
+      splitTensors = r.u32();
     } else if (key === "general.architecture" && type === 8 /* STRING */) {
       arch = r.str();
     } else if (key === "general.type" && type === 8 /* STRING */) {
@@ -205,6 +211,8 @@ var parseHeader = (bytes) => {
   return {
     version,
     splitCount,
+    splitNo,
+    splitTensors,
     arch,
     type: generalType,
     kvs,
@@ -279,7 +287,7 @@ var Writer = class {
   }
 };
 var splitBigGguf = (blob) => __async(void 0, null, function* () {
-  const { maxFileSize, shardSize } = GGUF_SPLIT_CONFIG;
+  const { maxFileSize } = GGUF_SPLIT_CONFIG;
   if (blob.size < maxFileSize) return [blob];
   const header = yield readHeader(blob);
   if (header.splitCount > 1) {
@@ -287,6 +295,10 @@ var splitBigGguf = (blob) => __async(void 0, null, function* () {
       "A shard of a split GGUF is bigger than 4GB, please split the model into smaller shards"
     );
   }
+  return splitGgufData(blob, header);
+});
+var splitGgufData = (blob, header) => {
+  const { shardSize } = GGUF_SPLIT_CONFIG;
   const { tensors, alignment, dataStart } = header;
   const dataSize = blob.size - dataStart;
   const groups = [];
@@ -335,7 +347,7 @@ var splitBigGguf = (blob) => __async(void 0, null, function* () {
       `${baseName}-${pad(k + 1)}-of-${pad(groups.length)}.gguf`
     );
   });
-});
+};
 function checkShard(ok, what) {
   if (!ok) throw new Error("Invalid virtual GGUF shard: " + what);
 }
@@ -929,6 +941,38 @@ function qwen4IndexerTopK(budget, override) {
   );
   return topK;
 }
+function qwen4Gguf(main, table, topK) {
+  return __async(this, null, function* () {
+    const h = yield readHeader(main);
+    const p = yield readHeader(table);
+    const row = p.tensors[0];
+    const bytes = (/* @__PURE__ */ new Map([
+      [41, 18],
+      // Q1_0
+      [143, 28],
+      // PTQ1_0
+      [42, 36]
+      // two Q2_0 blocks
+    ])).get(row == null ? void 0 : row.type);
+    const rows = 160003584;
+    if (h.arch !== "qwen4exp" || h.splitCount !== 2 || h.splitNo !== 0 || p.splitCount !== 2 || p.splitNo !== 1 || h.splitTensors !== h.tensors.length + 1 || p.splitTensors !== h.splitTensors || p.tensors.length !== 1 || row.name !== "per_layer_token_embd.weight" || row.shape.join() !== "128," + rows || row.offset !== 0 || !bytes || table.size !== p.dataStart + rows * bytes || h.tensors.some((t) => t.name === row.name)) {
+      throw new Error("Expected Qwen4 GGUF and its Q1, PTQ1 or Q2 PLE shard");
+    }
+    for (const kv of h.kvs) {
+      const w = new Writer();
+      w.str(kv.key);
+      if (kv.key === "tokenizer.chat_template") {
+        w.u32(8 /* STRING */);
+        w.str(qwen4Template);
+      } else if (kv.key === "qwen4exp.attention.indexer.top_k" && topK !== void 0) {
+        w.u32(4 /* UINT32 */);
+        w.u32(qwen4IndexerTopK(2048, topK));
+      } else continue;
+      kv.raw = w.finish(1);
+    }
+    return { files: splitGgufData(main, h), ple: table.slice(p.dataStart) };
+  });
+}
 function prepareTarkhFiles(blobs, draft, indexerTopK) {
   return __async(this, null, function* () {
     const files = [...blobs];
@@ -980,7 +1024,7 @@ function prepareTarkhFiles(blobs, draft, indexerTopK) {
           extra.length <= 1 && !(draft && extra.length),
           "expected one Qwen4 vision projector or DFlash-2 draft"
         );
-        check(table, "Qwen4 requires qwen4_ple.tarkh");
+        check(table, "Qwen4 requires qwen4_ple.tarkh or a TVQ3/TVQ4 PLE file");
         const file = draft != null ? draft : extra[0];
         check(file instanceof Blob, "expected a local Qwen4 DFlash-2 GGUF");
         const { arch, tensors } = yield readHeader(file);
@@ -1368,7 +1412,7 @@ function prepareTarkh(blob, pack, ple, indexerTopK) {
     if (h.model_type === "qwen4_moe") {
       check(
         !pack && ple,
-        "Qwen4 requires qwen4_ple.tarkh without a MiniCPM5 draft"
+        "Qwen4 requires qwen4_ple.tarkh or a TVQ3/TVQ4 PLE file without a MiniCPM5 draft"
       );
       const variant = qwen4Variant(h.recipe);
       const topK = qwen4IndexerTopK((_a = cfg.text_config) == null ? void 0 : _a.indexer_budget, indexerTopK);
@@ -1579,18 +1623,24 @@ function qwen4Ple(file, start, h) {
       multipliers.every((x) => x > 0) && sizes2.every((x, i) => x > 0 && offsets[i] + x <= rows * 128),
       "PLE head ranges"
     );
+    const { code, shards: shards2 } = h.recipe;
+    check(
+      shards2 === 128 && (code === "tvq2" || code === "tvq3" || code === "tvq4"),
+      "PLE format"
+    );
+    const [, block, cb] = formats[code];
     const parts = [];
-    for (let i = 0; i < 128; i++) {
+    for (let i = 0; i < shards2; i++) {
       const t = h.tensors[prefix + "ngram_embedding.shard_" + i + ".weight"];
       check(
-        (t == null ? void 0 : t.kind) === "tvq" && t.code === "tvq2" && t.shape.join() === rows + ",128" && t.rot_in === 1 && t.rot_out === 1 && Number.isFinite(t.unit) && t.unit > 0,
+        (t == null ? void 0 : t.kind) === "tvq" && t.code === code && !t.sign_in && !t.perm_in && t.shape.join() === rows + ",128" && t.rot_in === 1 && t.rot_out === 1 && Number.isFinite(t.unit) && t.unit > 0,
         "PLE shard " + i
       );
       parts.push(
         new Float32Array([t.unit]),
-        read(t.codebook, 32),
+        read(t.codebook, cb),
         read(t.s_row, rows * 2),
-        read(t.packed, rows * 32)
+        read(t.packed, rows * (block / 2))
       );
     }
     return { blob: new Blob(parts), multipliers, offsets, sizes: sizes2 };
@@ -3286,6 +3336,11 @@ var classifyGguf = (blob) => __async(void 0, null, function* () {
   if (info.arch === "inkling2_loop" && info.tensorNames.includes("nf_table")) {
     return { role: "model", neutrino: true };
   }
+  if (info.splitCount === 2) {
+    if (info.arch === "qwen4exp") return { role: "model", qwen4: true };
+    if (info.tensorNames.length === 1 && info.tensorNames[0] === "per_layer_token_embd.weight")
+      return { role: "model", ple: true };
+  }
   if (info.arch === "clip") return { role: "mmproj" };
   if (info.type === "adapter") return { role: "lora" };
   if (info.arch === "dory2") return { role: "model", dory2: true };
@@ -3313,9 +3368,10 @@ var classifyGguf = (blob) => __async(void 0, null, function* () {
   }
   return { role: "model" };
 });
-var prepareBlobs = (_0, _1, ..._2) => __async(void 0, [_0, _1, ..._2], function* (blobsInp, draftInp, lorasInp = []) {
+var prepareBlobs = (_0, _1, ..._2) => __async(void 0, [_0, _1, ..._2], function* (blobsInp, draftInp, lorasInp = [], indexerTopK) {
   const blobs = [];
   let dory2 = false;
+  let qwen4, table, ple;
   let blobMmproj = null;
   let draft = null;
   const blobLoras = [...lorasInp];
@@ -3344,11 +3400,21 @@ var prepareBlobs = (_0, _1, ..._2) => __async(void 0, [_0, _1, ..._2], function*
       blobs.push(...yield neutrinoShards(blob));
     } else {
       if (r.dory2) dory2 = true;
+      if (r.qwen4) qwen4 = blob;
+      if (r.ple) table = blob;
       blobs.push(blob);
     }
   }
   if (blobs.length === 0) {
     throw new Error("No model file is given");
+  }
+  if (qwen4 && table) {
+    if (blobs.length !== 2) throw new Error("Select only one Qwen4 GGUF pair");
+    const result = yield qwen4Gguf(qwen4, table, indexerTopK);
+    ple = result.ple;
+    blobs.splice(0, 2, ...result.files);
+  } else if ((qwen4 || table) && blobs.length === 1) {
+    throw new Error("Select both GGUF shards, including the PLE table");
   }
   if (blobs.length === 1) {
     blobs.splice(0, 1, ...yield splitBigGguf(blobs[0]));
@@ -3368,8 +3434,9 @@ var prepareBlobs = (_0, _1, ..._2) => __async(void 0, [_0, _1, ..._2], function*
     blob,
     name: `lora-${i + 1}.gguf`
   }));
-  return {
-    llm,
+  return __spreadProps(__spreadValues({
+    llm
+  }, ple && { ple }), {
     dory2,
     mmproj,
     draft: draftShard,
@@ -3380,7 +3447,7 @@ var prepareBlobs = (_0, _1, ..._2) => __async(void 0, [_0, _1, ..._2], function*
       ...draftShard ? [{ blob: draftShard.blob, name: draftShard.name }] : [],
       ...loras
     ]
-  };
+  });
 });
 var isSupportMultiThread = () => ((e) => __async(void 0, null, function* () {
   try {
@@ -5450,6 +5517,33 @@ var WllamaRealtimeSession = class {
     });
   }
 };
+function orderGemma4ToolResults(messages) {
+  var _a;
+  for (let i = 0; i < messages.length; i++) {
+    const assistant = messages[i];
+    if (assistant.role !== "assistant") continue;
+    const calls = assistant.tool_calls;
+    if (!calls || calls.length < 2) continue;
+    const start = i + 1;
+    while (((_a = messages[i + 1]) == null ? void 0 : _a.role) === "tool") i++;
+    if (i <= start) continue;
+    const positions = new Map(calls.map((call, index) => [call.id, index]));
+    if (positions.size !== calls.length || calls.some((call) => !call.id))
+      continue;
+    const ordered = [];
+    for (let j = start; j <= i; j++) {
+      const result = messages[j];
+      if (result.role !== "tool" || typeof result.content !== "string") break;
+      const position = positions.get(result.tool_call_id);
+      if (position === void 0 || ordered[position]) break;
+      ordered[position] = result;
+    }
+    const matched = ordered.filter(Boolean);
+    if (matched.length === i - start + 1) {
+      for (let j = 0; j < matched.length; j++) messages[start + j] = matched[j];
+    }
+  }
+}
 var _Wllama = class _Wllama {
   constructor(pathConfig, wllamaConfig = {}) {
     // The CacheManager and ModelManager are singleton, can be accessed by user
@@ -5751,8 +5845,14 @@ var _Wllama = class _Wllama {
           params.spec_draft_model,
           params.tarkh_indexer_top_k
         );
-        qwenPle = ple;
-        if (ple) {
+        modelFiles = yield prepareBlobs(
+          files,
+          !spec && params.spec_draft_model instanceof Blob ? params.spec_draft_model : void 0,
+          loraBlobs,
+          params.tarkh_indexer_top_k
+        );
+        qwenPle = ple != null ? ple : modelFiles.ple;
+        if (qwenPle) {
           if (params.tarkh_indexer_top_k !== void 0 && ((_d = params.kv_overrides) == null ? void 0 : _d["qwen4exp.attention.indexer.top_k"]) !== void 0) {
             throw new Error("Set the Qwen4 indexer budget only once");
           }
@@ -5761,7 +5861,8 @@ var _Wllama = class _Wllama {
             throw new Error("Qwen4 quantized V cache requires Flash Attention");
           params = __spreadValues(__spreadProps(__spreadValues({}, params), {
             n_parallel: (_e = params.n_parallel) != null ? _e : 1,
-            n_ctx_checkpoints: (_f = params.n_ctx_checkpoints) != null ? _f : 0
+            // Retrying a prompt requires rolling back Qwen4's recurrent state.
+            n_ctx_checkpoints: (_f = params.n_ctx_checkpoints) != null ? _f : 1
           }), quantizedV && { flash_attn: true });
         }
         if (spec) {
@@ -5776,11 +5877,6 @@ var _Wllama = class _Wllama {
           if (dspark) (_i = params.spec_draft_p_min) != null ? _i : params.spec_draft_p_min = 0.4;
           if (params.n_gpu_layers === 0) (_j = params.spec_draft_ngl) != null ? _j : params.spec_draft_ngl = 0;
         }
-        modelFiles = yield prepareBlobs(
-          files,
-          !spec && params.spec_draft_model instanceof Blob ? params.spec_draft_model : void 0,
-          loraBlobs
-        );
         if (qwenPle && modelFiles.mmproj) {
           (_k = params.n_ctx) != null ? _k : params.n_ctx = 4096;
           (_l = params.mmproj_offload) != null ? _l : params.mmproj_offload = params.n_gpu_layers !== 0;
@@ -5793,7 +5889,7 @@ var _Wllama = class _Wllama {
         }
         if (qwenPle && modelFiles.draft) {
           if (params.spec_type && !["draft-dflash", "draft-dflash2"].includes(params.spec_type)) {
-            throw new Error("Qwen4 Tarkh requires draft-dflash2");
+            throw new Error("Qwen4 requires draft-dflash2");
           }
           params.spec_type = "draft-dflash2";
           (_p = params.spec_draft_ngl) != null ? _p : params.spec_draft_ngl = (_o = params.n_gpu_layers) != null ? _o : -1;
@@ -6608,6 +6704,7 @@ var _Wllama = class _Wllama {
     });
   }
   prepareMultimodalInput(params) {
+    var _a;
     const msg = params.messages;
     const msgNew = [];
     const files = [];
@@ -6619,6 +6716,9 @@ var _Wllama = class _Wllama {
       } else {
         msgNew.push(m);
       }
+    }
+    if (((_a = this.metadata) == null ? void 0 : _a.meta["general.architecture"]) === "gemma4") {
+      orderGemma4ToolResults(msgNew);
     }
     return {
       params: __spreadProps(__spreadValues({}, params), {

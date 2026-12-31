@@ -168,7 +168,7 @@ Settings exports include these profiles. Each WebGPU model has separate Thinking
 ## Browser WebGPU with wllama
 
 1. Choose **Settings → Connection → Browser WebGPU · wllama**. This mode needs no model server, API key or CORS setup. Click **Check WebGPU**. A hardware adapter with `shader-f16` support is required. Check `chrome://gpu` for diagnostics.
-2. Select a model and source. For **Hugging Face**, allow the download hosts on the first save. The extension downloads weights into its own browser profile storage, separate from the copilot cache. The browser may evict them when storage runs low. For a **local file**, choose the matching GGUF or Tarkh file. The extension checks its exact size and signature. Where supported, **Local file** remembers read-only links to the model, PLE and Vision files by default. After restart the browser may ask for permission again. Use **Forget file links** to remove the links for this model. If the file moved or the browser lacks this feature, select the files again or use the optional cache. **Save model in browser cache** is off by default. Enable it for a local file to reuse it after restart. A copy of the model and selected Vision and PLE files takes additional disk space. Turning the option off keeps the copy. To remove it, select **Local file** and click **Delete cached model**. Saved links can also restore files after cache eviction.
+2. Select a model and source. For **Hugging Face**, allow the download hosts on the first save. The extension downloads weights into its own browser profile storage, separate from the copilot cache. The browser may evict them when storage runs low. For a **local file**, choose the matching GGUF file. The extension checks its exact size and signature. Where supported, **Local file** remembers read-only links to the model, PLE and Vision files by default. After restart the browser may ask for permission again. Use **Forget file links** to remove the links for this model. If the file moved or the browser lacks this feature, select the files again or use the optional cache. **Save model in browser cache** is off by default. Enable it for a local file to reuse it after restart. A copy of the model and selected Vision and PLE files takes additional disk space. Turning the option off keeps the copy. To remove it, select **Local file** and click **Delete cached model**. Saved links can also restore files after cache eviction.
 3. Check the VRAM estimate for your context length and KV cache. The extension cannot measure available memory. Try 8K or 16K to reduce usage. Thinking and output limits are saved per model. Leave the output field blank for Auto. MiniCPM5 defaults to Thinking on, a 64K context and 16,384 output tokens.
 4. Click **Save and load**. A progress indicator above the composer shows percentages and file sizes. The extension loads the model into GPU memory and warms it up. Wait for **Model ready**. **Save only** defers loading until the first request. The answer appears when generation finishes. The red square stops the worker and releases it. After a response, click **Unload** or close the panel to release VRAM. Clearing the disk cache is a separate action.
 
@@ -182,23 +182,24 @@ The **⏏** button beside the context meter unloads an idle WebGPU model from me
 
 Both MedGemma 2 models appear at the end of the WebGPU list without ratings. They default to 128K context and batches of 512. E4B requests six CPU threads. For local Vision, select the matching BF16 projector from the same repository as the model.
 
-**[Qwen4-35B-A3B (Tarkh-v2)](https://huggingface.co/RTorney/Qwen4-35B-A3B-Tarkh-Mobile-v2)** supports contexts up to 256K. Start with 64K, Auto (Q8_0) KV cache and Thinking on and **Tool calls** for reasoning history. Verify calculations.
+**[Qwen4-35B-A3B GSQ-RCO IQ2_S](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF)** comes in two variants. [Q2-MSE](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF/tree/main/Q2-MSE) uses 19.15 GB of disk space and 5.36 GiB of RAM for PLE. [Q1](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF/tree/main/Q1_0) uses 16.27 GB of disk space and 2.68 GiB of RAM for PLE. Both need about 12 GiB of VRAM for weights plus memory for context and computation.
 
-For local loading, select `Qwen4-35B-A3B-Tarkh-v2.tarkh` and the required `qwen4_ple.tarkh` in separate fields. Together they use 14.88 GB of disk space. The PLE table uses about 5.1 GiB of system RAM. For images also select [mmproj-BF16.gguf](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/blob/main/mmproj-BF16.gguf) (0.90 GB). The Hugging Face source downloads the required files automatically. DFlash is disabled.
+Hugging Face downloads the files automatically. For local loading, select both GGUF shards from the same folder. Choose the file ending in `00001-of-00002.gguf` in the first field and `00002-of-00002.gguf` in the second. For Vision also select [mmproj-Qwen4-35B-A3B-BF16.gguf](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF/blob/main/mmproj-Qwen4-35B-A3B-BF16.gguf). Tarkh files are incompatible with these profiles.
+
+Defaults include 128k context (up to 256k), 65,536 output tokens, an 8,192-token reasoning budget and Q8_0 KV cache. Full mode keeps reasoning and text tool calls with results in memory for the current chat as context permits. Changing system instructions or the tool list may require recomputation. Unloading the model clears the KV cache.
 
 **Reuse reasoning** is saved per WebGPU model. It requires Thinking and a compatible model template.
 
 - **Off**. The model receives the conversation and tool calls without previous reasoning.
-- **Tool calls** (default except for Inkling 2 Mini, Nanbeige4.3 and MiniCPM5) includes reasoning from the current request when returning tool results to the model. A new question starts a new cycle.
-- **Full** (default for Inkling 2 Mini, Nanbeige4.3 and all MiniCPM5 variants) also reuses reasoning from completed replies by the same model in the open chat. Enable it before the conversation. Older blocks are skipped when context is limited. Reloading the app clears this memory. Showing Thinking in the chat is a separate setting.
+- **Tool calls** (default except for Qwen4, Inkling 2 Mini, Nanbeige4.3 and MiniCPM5) includes reasoning from the current request when returning tool results to the model. A new question starts a new cycle.
+- **Full** (default for Qwen4, Inkling 2 Mini, Nanbeige4.3 and all MiniCPM5 variants) also reuses reasoning from completed replies by the same model in the open chat. Enable it before the conversation. Older blocks are skipped when context is limited. Reloading the app clears this memory. Showing Thinking in the chat is a separate setting.
 
 | Model | Automatic KV format |
 | --- | --- |
 | MiniCPM5 Q4_K_M and IQ3_XS | Q8_0 |
-| MiniCPM5-15B (Tarkh-v2) | Q8_0 |
 | MedGemma 2 E4B, 26B-A4B | Q8_0 |
 | Gemma 4 E2B and E4B | FP16 |
-| Qwen4-35B-A3B (Tarkh-v2) | Q8_0 |
+| Qwen4-35B-A3B (Q2-MSE, Q1) | Q8_0 |
 | Inkling 2 Mini IQ2_S, Neutrino 2 | Q8_0 |
 | Nanbeige4.3 Q6_K | Q4_0 |
 

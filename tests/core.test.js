@@ -511,7 +511,7 @@ test("WebGPU only takes inline images with a vision projector enabled", () => {
     { type: "image_url", image_url: { url: "data:image/png;base64,YQ==" } },
   ];
   const ids = Object.keys(browserModels).filter((id) => browserModels[id].projector);
-  assert.equal(ids.length, 7);
+  assert.equal(ids.length, 8);
   for (const model of ids) {
     const cfg = { model, provider: "browser", profile: { miniVision: false } };
     assert.throws(() => checkImages(cfg));
@@ -1536,7 +1536,7 @@ test("optional web limits use saved defaults, accept integer strings and respect
 
 test("Qwen4 WebGPU uses the model card sampling parameters with and without thinking", async () => {
   const { miniRequest } = await import("../lib/wllama/minicpm-model.js");
-  const model = "Qwen4-35B-A3B-Tarkh-v2";
+  const model = "Qwen4-35B-A3B-GSQ-RCO-IQ2_S-PLE_Q2_MSE";
   for (const tools of [undefined, [{}]]) {
     for (const thinking of [true, false]) {
       const body = miniRequest({ messages: [], tools, max_tokens: 65536, miniBudget: 8192 }, model, false, thinking);
@@ -1550,15 +1550,24 @@ test("Qwen4 WebGPU uses the model card sampling parameters with and without thin
   }
 });
 
-test("Qwen4 v2 always loads PLE, only adds BF16 for Vision and supports up to 256k", async () => {
+test("Qwen4 GGUF always loads PLE, only adds BF16 for Vision and supports up to 256k", async () => {
   const { browserProfile, browserWeights, browserKVCache, kvCacheMiB } = await import("../lib/wllama/minicpm-model.js");
-  const id = "Qwen4-35B-A3B-Tarkh-v2";
+  const id = "Qwen4-35B-A3B-GSQ-RCO-IQ2_S-PLE_Q2_MSE";
   const [main, ple, projector] = browserWeights(id, true);
   assert.deepEqual(browserWeights(id, false), [main, ple]);
-  assert.ok(main.url.endsWith("/" + id + ".tarkh"));
-  assert.equal(main.size, 9438519104);
-  assert.ok(ple.url.endsWith("/qwen4_ple.tarkh"));
-  assert.ok(projector.url.endsWith("/mmproj-BF16.gguf"));
+  assert.ok(main.url.endsWith("/Q2-MSE/" + id + "-00001-of-00002.gguf"));
+  assert.equal(main.size, 13386391840);
+  assert.ok(ple.url.endsWith("/" + id + "-00002-of-00002.gguf"));
+  assert.equal(ple.size, 5760129216);
+  assert.equal(browserProfile(id).miniPreserve, "full");
+  const q1 = "Qwen4-35B-A3B-GSQ-RCO-IQ2_S-PLE_Q1";
+  const [first, second] = browserWeights(q1, false);
+  assert.ok(first.url.endsWith("/Q1_0/" + q1 + "-00001-of-00002.gguf"));
+  assert.ok(second.url.endsWith("/" + q1 + "-00002-of-00002.gguf"));
+  assert.equal(second.size, 2880064704);
+  assert.equal(first.threads, 6);
+  assert.equal(browserProfile(q1).miniPreserve, "full");
+  assert.ok(projector.url.endsWith("/mmproj-Qwen4-35B-A3B-BF16.gguf"));
   assert.equal(browserKVCache(id, "auto"), "q8_0");
   for (const miniContextK of [128, 256]) assert.equal(browserProfile(id, {miniContextK}).miniContextK, miniContextK);
   assert.equal(browserProfile(id, {miniContextK:512}).miniContextK, 128);
@@ -1578,7 +1587,7 @@ test("Qwen4 v2 always loads PLE, only adds BF16 for Vision and supports up to 25
 
 test("WebGPU preserves reasoning only within the selected scope and model", async () => {
   const { browserProfile, miniRequest, rememberReasoning, withReasoning, miniId } = await import("../lib/wllama/minicpm-model.js");
-  const model = "Qwen4-35B-A3B-Tarkh-v2";
+  const model = "gemma-4-E4B-it-Q4_K_M";
   assert.equal(browserProfile(model).miniPreserve, "tools");
   assert.equal(browserProfile(miniId).miniPreserve, "full");
   for (const miniPreserve of ["off", "full"])
@@ -1604,7 +1613,7 @@ test("WebGPU preserves reasoning only within the selected scope and model", asyn
   assert.deepEqual(fields(miniRequest({ messages }, nan, false, false)), ["", "", "", ""]);
   for (const miniPreserve of ["off", "tools"])
     assert.equal(browserProfile(nan, { miniPreserve }).miniPreserve, miniPreserve);
-  for (const variant of ["MIX-Q4_K_M", "MIX-IQ3_XS", "Tarkh-v2"]) {
+  for (const variant of ["MIX-Q4_K_M", "MIX-IQ3_XS"]) {
     const id = "MiniCPM5-15B-A2.5B-" + variant;
     assert.equal(browserProfile(id).miniPreserve, "full");
     assert.equal(browserProfile(id).miniThinking, true);
@@ -1632,7 +1641,7 @@ test("WebGPU preserves reasoning only within the selected scope and model", asyn
 test("WebGPU Full reuses the active reply on the next turn only for the same model", async t => {
   const { prepare, selectFile, unload } = await import("../lib/wllama/client.js");
   const { browserProfile } = await import("../lib/wllama/minicpm-model.js");
-  const model = "Qwen4-35B-A3B-Tarkh-v2";
+  const model = "Qwen4-35B-A3B-GSQ-RCO-IQ2_S-PLE_Q2_MSE";
   const profile = browserProfile(model, { miniPreserve: "full", miniSource: "file", miniVision: false });
   const cfg = { ...defaults, provider: "browser", model, profile, context: 65536, max_tokens: 8192, enabled: [] };
   const jobs = [];
@@ -1704,8 +1713,8 @@ test("Inkling IQ2_S defaults to 128K with 512 batches, quantized KV and an optio
 
 test("Retired Qwen4 M profiles keep local source and settings without changing remote models", async () => {
   const { migrateBrowserProfiles } = await import("../lib/wllama/minicpm-model.js");
-  const id = "Qwen4-35B-A3B-Tarkh-v2";
-  const old = id + "-M";
+  const id = "Qwen4-35B-A3B-GSQ-RCO-IQ2_S-PLE_Q2_MSE";
+  const old = "Qwen4-35B-A3B-Tarkh-v2-M";
   const saved = { miniModel: old, miniContextK: 128, miniSource: "file", miniPreserve: "off" };
   const migrated = migrateBrowserProfiles({ provider: "browser", model: old, profiles: { [old]: saved } });
   assert.equal(migrated.model, id);
@@ -1731,19 +1740,20 @@ test("Retired Inkling XL switches to IQ2_S without overwriting its settings", as
   assert.equal(result.profiles[old], undefined);
 });
 
-test("Retired MiniCPM5 Tarkh v2-L switches to v2 and keeps the local source", async () => {
+test("Retired MiniCPM5 Tarkh profiles switch to MIX without overriding its saved profile", async () => {
   const { browserModels, migrateBrowserProfiles } = await import("../lib/wllama/minicpm-model.js");
-  const id = "MiniCPM5-15B-A2.5B-Tarkh-v2";
-  const old = id + "-L";
-  assert.ok(!Object.hasOwn(browserModels, old));
-  const result = migrateBrowserProfiles({
-    provider: "browser", model: old, profile: { miniModel: old, miniSource: "file", miniContextK: 128 },
-  });
-  assert.equal(result.model, id);
-  assert.equal(result.browserModel, id);
-  assert.equal(result.profile.miniModel, id);
-  assert.equal(result.profile.miniSource, "file");
-  assert.equal(result.profile.miniContextK, 128);
+  for (const old of ["MiniCPM5-15B-A2.5B-Tarkh-v2", "MiniCPM5-15B-A2.5B-Tarkh-v2-L"]) {
+    assert.ok(!Object.hasOwn(browserModels, old));
+    const config = { provider: "browser", model: old, profile: { miniModel: old, miniSource: "file", miniContextK: 128 } };
+    const result = migrateBrowserProfiles(config);
+    assert.equal(result.model, miniId);
+    assert.equal(result.browserModel, miniId);
+    assert.equal(result.profile.miniModel, miniId);
+    assert.equal(result.profile.miniSource, "file");
+    assert.equal(result.profile.miniContextK, 128);
+    const saved = browserProfile(miniId, { miniContextK: 32 });
+    assert.deepEqual(migrateBrowserProfiles({ ...config, profiles: { [miniId]: saved } }).profile, saved);
+  }
 });
 
 test("live context counts reasoning once, then switches to cumulative model counts", async () => {
@@ -1790,7 +1800,7 @@ test("sampling overrides isolate providers, thinking modes and model names", asy
   assert.deepEqual(samplingOverrides(cfg, true), { top_p: 0.3 });
   assert.deepEqual(samplingOverrides(cfg, false), { presence_penalty: -1 });
   const { miniRequest } = await import("../lib/wllama/minicpm-model.js");
-  const r = miniRequest({ messages: [], overrides: samplingOverrides(cfg, true) }, "Qwen4-35B-A3B-Tarkh-v2", false, true);
+  const r = miniRequest({ messages: [], overrides: samplingOverrides(cfg, true) }, "Qwen4-35B-A3B-GSQ-RCO-IQ2_S-PLE_Q2_MSE", false, true);
   assert.equal(r.top_p, 0.3);
   assert.equal(r.top_k, 20);
 });
@@ -1812,7 +1822,7 @@ test("local requests send only opted-in sampling parameters", async t => {
 test("WebGPU load options, quantized KV, seed zero and saved runtime profiles", async () => {
   const { runtimeOptions, runtimeProfile } = await import("../lib/wllama/runtime-settings.js");
   const { browserProfile, browserProfiles, miniRequest } = await import("../lib/wllama/minicpm-model.js");
-  const id = "Qwen4-35B-A3B-Tarkh-v2";
+  const id = "Qwen4-35B-A3B-GSQ-RCO-IQ2_S-PLE_Q2_MSE";
   const entry = { ple: {} };
   assert.deepEqual(runtimeOptions(null, entry, "q8_0"), { n_batch: 512, n_ubatch: 512, flash_attn: true });
   const rt = { batch: 256, ubatch: 128, seed: 0, threads: 6, flash: false, idle: 5 };
@@ -1847,4 +1857,20 @@ test("WebGPU idle timeout does not run during requests or restart on UI refresh"
   idle(0);
   t.mock.timers.tick(300000);
   assert.equal(calls, 1);
+});
+
+test("Qwen4 replay retains matching function IDs and reasoning only for local Full history", () => {
+  const cfg = { ...cacheCfg, provider: "browser", model: "Qwen4-35B-A3B-GSQ-RCO-IQ2_S-PLE_Q1",
+    profile: { miniThinking: true, miniPreserve: "full" } };
+  const entry = { role: "user", content: "price" }, session = { entries: [entry] };
+  const steps = [
+    { role: "assistant", content: "", reasoning_content: "test-call", tool_calls: [
+      { id: "test-id", type: "function", function: { name: "get_quote", arguments: "{}" } },
+    ] },
+    { role: "tool", content: "100", tool_call_id: "test-id" },
+  ];
+  replayTools(session, cfg, [entry], 5000).save(entry, steps, [], []);
+  assert.deepEqual(replayTools(session, cfg, [entry], 5000).restore([entry]), [entry, ...steps]);
+  assert.deepEqual(replayTools(session, { ...cfg, profile: { ...cfg.profile, miniPreserve: "tools" } }, [entry], 5000).restore([entry]), [entry]);
+  assert.doesNotMatch(JSON.stringify(session), /test-call|test-id/);
 });

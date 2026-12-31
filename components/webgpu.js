@@ -132,7 +132,7 @@ export function webgpu(cfg, fields) {
     ple.hidden = !fromFile();
     if (entry.ple) {
       $("pleLink").href = entry.ple.url + "?download=true";
-      $("pleLink").textContent = tr("Required", "Обязательно") + " · qwen4_ple.tarkh · " + format(entry.ple.size);
+      $("pleLink").textContent = tr("Required", "Обязательно") + " · GGUF 2/2 (PLE) · " + format(entry.ple.size);
     }
     $("gpuImages").hidden = !entry.projector;
     $("projectorBox").hidden = !p.miniVision;
@@ -310,8 +310,8 @@ export function webgpu(cfg, fields) {
     }
     if (fromFile()) {
       if (browserModels[model].ple && (!table || table.size !== browserModels[model].ple.size ||
-          (await table.slice(0, 8).text()) !== "TARKH001"))
-        throw Error(tr("Select qwen4_ple.tarkh", "Выберите qwen4_ple.tarkh"));
+          (await table.slice(0, 4).text()) !== "GGUF"))
+        throw Error(tr("Select ", "Выберите ") + browserModels[model].ple.url.split("/").pop());
       if (!(await validFile(input, model)))
         throw Error(
           tr("Select the matching model file", "Выберите подходящий файл модели") +
