@@ -155,8 +155,7 @@ export function webgpu(cfg, fields) {
     const level = p.miniEffort || tr("On", "Вкл.");
     const tokens = limit && limit % 1024 === 0 ? limit / 1024 + "K" : limit || "Auto";
     $("gpuReasoningSummary").textContent = p.miniThinking ? level + " · " + tokens : off;
-    $("gpuAdvancedSummary").textContent = (p.miniStreamSeconds ? p.miniStreamSeconds + tr(" s", " с") : off) +
-      (p.miniVision ? " · Vision" : "");
+    $("gpuAdvancedSummary").textContent = p.miniStreamSeconds ? p.miniStreamSeconds + tr(" s", " с") : off;
     $("gpuBudgetInfo").hidden = !p.miniThinking;
     $("gpuBudgetInfo").textContent = limit
       ? tr("Thinking up to ", "Рассуждения до ") + limit + tr(" of ", " из ") + p.miniMaxTokens
@@ -305,7 +304,7 @@ export function webgpu(cfg, fields) {
         projector.size !== browserModels[model].projector.size ||
         (await projector.slice(0, 4).text()) !== "GGUF")
     ) {
-      $("gpuAdvanced").open = true;
+      proj.focus();
       throw Error(tr("Select the matching mmproj file", "Выберите подходящий файл mmproj"));
     }
     if (fromFile()) {

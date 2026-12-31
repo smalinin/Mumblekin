@@ -1271,6 +1271,12 @@ try {
   assert.match(await panel.innerText("#gpuSize"), /VRAM/);
   assert.equal(await panel.inputValue("#gpuContext"), "64");
   await panel.selectOption("#gpuModel", "neutrino-2-packed");
+  assert.ok(await panel.isVisible("#gpuVision"));
+  assert.equal(await panel.locator("#gpuAdvanced #gpuImages").count(), 0);
+  await panel.check("#gpuVision");
+  assert.ok(await panel.isVisible("#projectorLink"));
+  await panel.uncheck("#gpuVision");
+  assert.ok(await panel.isHidden("#projectorBox"));
   assert.equal(await panel.inputValue("#gpuEffort"), "medium");
   assert.equal(await panel.locator("#gpuEffort option").count(), 7);
   assert.ok(await panel.isHidden("#gpuThink"));

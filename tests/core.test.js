@@ -1838,6 +1838,22 @@ test("local requests send only opted-in sampling parameters", async t => {
   assert.ok(!("top_p" in calls[0]));
 });
 
+test("Only Qwen4 Q1 and Q2-MSE use built-in MTP with two proposals", async () => {
+  const { runtimeOptions } = await import("../lib/wllama/runtime-settings.js");
+  const { browserModels } = await import("../lib/wllama/minicpm-model.js");
+  const enabled = [];
+  for (const [id, model] of Object.entries(browserModels)) {
+    const options = runtimeOptions(null, model, "q8_0");
+    if (options.spec_type) {
+      enabled.push(id);
+      assert.equal(options.spec_type, "draft-mtp");
+      assert.equal(options.spec_draft_n_max, 2);
+      assert.ok(!("spec_draft_model" in options));
+    } else assert.ok(!("spec_draft_n_max" in options));
+  }
+  assert.deepEqual(enabled.sort(), ["Q1", "Q2_MSE"].map(s => "Qwen4-35B-A3B-GSQ-RCO-IQ2_S-PLE_" + s));
+});
+
 test("WebGPU load options, quantized KV, seed zero and saved runtime profiles", async () => {
   const { runtimeOptions, runtimeProfile } = await import("../lib/wllama/runtime-settings.js");
   const { browserProfile, browserProfiles, miniRequest } = await import("../lib/wllama/minicpm-model.js");

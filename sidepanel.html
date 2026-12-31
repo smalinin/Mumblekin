@@ -299,6 +299,13 @@
                   <input type="file" id="pleFile" accept=".gguf" aria-label="GGUF 2/2 (PLE)" />
                   <small data-i="Choose the second GGUF shard from the same variant|Выберите вторую часть GGUF того же варианта"></small>
                 </div>
+                <div id="gpuImages" hidden>
+                  <label><input type="checkbox" id="gpuVision" />Vision</label>
+                  <div id="projectorBox">
+                    <a id="projectorLink" target="_blank" rel="noopener noreferrer"></a
+                    ><input type="file" id="projectorFile" accept=".gguf" />
+                  </div>
+                </div>
                 <small id="gpuSize"></small>
                 <button type="button" id="gpuCheck" data-i="Check WebGPU|Проверить WebGPU"></button>
                 <small id="gpuHardware"></small>
@@ -366,13 +373,6 @@
                       <option value="0" data-i="Off|Выкл."></option>
                     </select>
                   </label>
-                  <div id="gpuImages" hidden>
-                    <label><input type="checkbox" id="gpuVision" />Vision</label>
-                    <div id="projectorBox">
-                      <a id="projectorLink" target="_blank" rel="noopener noreferrer"></a
-                      ><input type="file" id="projectorFile" accept=".gguf" />
-                    </div>
-                  </div>
                   <div id="gpuLocalOptions" hidden>
                     <small id="gpuLinks" hidden></small>
                     <button type="button" id="gpuForget" hidden data-i="Forget file links|Забыть ссылки на файлы"></button>

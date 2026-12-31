@@ -134,10 +134,11 @@ New and replaced JS tools arrive disabled with network and page access off. The 
 
 Select Browser WebGPU under **Connection**. The model, source, main file picker and VRAM estimate remain visible. Expand a heading to change its settings.
 
+- **Vision** appears below the model source for supported models. Enable it to see the projector link and, for local models, the file picker.
 - **Memory and context** includes context size, maximum output, KV format and estimated cache size. The heading shows the effective KV format even in Auto mode.
 - **Reasoning** includes Thinking or effort level, token budget and reasoning reuse. The heading reflects the budget after applying the output limit.
 - **Sampling parameters** selects Auto or manual overrides for the current Thinking mode.
-- **Advanced settings** includes streaming interval, Vision and projector files for supported models, local file links and model cache management.
+- **Advanced settings** includes streaming interval, local file links and model cache management.
 
 ### Advanced WebGPU settings
 
@@ -182,9 +183,9 @@ The **⏏** button beside the context meter unloads an idle WebGPU model from me
 
 Both MedGemma 2 models appear at the end of the WebGPU list without ratings. They default to 128K context and batches of 512. E4B requests six CPU threads. For local Vision, select the matching BF16 projector from the same repository as the model.
 
-**[Qwen4-35B-A3B GSQ-RCO IQ2_S](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF)** comes in two variants. [Q2-MSE](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF/tree/main/Q2-MSE) uses 19.15 GB of disk space and 5.36 GiB of RAM for PLE. [Q1](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF/tree/main/Q1_0) uses 16.27 GB of disk space and 2.68 GiB of RAM for PLE. Both need about 12 GiB of VRAM for weights plus memory for context and computation.
+**[Qwen4-35B-A3B GSQ-RCO IQ2_S](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF)** comes in two variants. [Q2-MSE](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF/tree/main/Q2-MSE) uses 19.15 GB of disk space and 5.36 GiB of RAM for PLE. [Q1](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF/tree/main/Q1_0) uses 16.27 GB of disk space and 2.68 GiB of RAM for PLE. Both need about 12.5 GiB of VRAM for weights plus memory for context and computation.
 
-Hugging Face downloads the files automatically. For local loading, select both GGUF shards from the same folder. Choose the file ending in `00001-of-00002.gguf` in the first field and `00002-of-00002.gguf` in the second. For Vision also select [mmproj-Qwen4-35B-A3B-BF16.gguf](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF/blob/main/mmproj-Qwen4-35B-A3B-BF16.gguf). Tarkh files are incompatible with these profiles.
+Hugging Face downloads the files automatically. For local loading, select both GGUF shards from the same folder. Choose the file ending in `00001-of-00002.gguf` in the first field and `00002-of-00002.gguf` in the second. For Vision also select [mmproj-Qwen4-35B-A3B-BF16.gguf](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF/blob/main/mmproj-Qwen4-35B-A3B-BF16.gguf). Tarkh files are incompatible with these profiles. Both variants use built-in multi-token prediction (MTP) with up to two draft tokens per step. No separate draft model is needed.
 
 Choose the Qwen4 level under **Reasoning** or use `/reasoning high`. Use `high` for everyday tasks (default), `xhigh` for complex tasks and `low` for faster replies. Use `/reasoning off` to disable thinking.
 
