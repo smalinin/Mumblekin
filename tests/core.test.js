@@ -1550,6 +1550,25 @@ test("Qwen4 WebGPU uses the model card sampling parameters with and without thin
   }
 });
 
+test("Qwen4 reasoning levels select the template effort and matching sampling mode", async () => {
+  const { browserModels, browserProfile, miniRequest } = await import("../lib/wllama/minicpm-model.js");
+  for (const variant of ["Q1", "Q2_MSE"]) {
+    const id = "Qwen4-35B-A3B-GSQ-RCO-IQ2_S-PLE_" + variant;
+    assert.deepEqual(browserModels[id].efforts, ["off", "low", "high", "xhigh"]);
+    assert.equal(browserProfile(id).miniEffort, "high");
+    assert.equal(browserProfile(id, { miniThinking: false }).miniEffort, "off");
+    for (const level of browserModels[id].efforts) {
+      const p = browserProfile(id, { miniEffort: level });
+      const req = miniRequest({ messages: [], max_tokens: p.miniMaxTokens, miniBudget: p.miniBudget },
+        id, false, p.miniThinking, p.miniEffort, p.miniPreserve);
+      assert.equal(req.chat_template_kwargs.reasoning_effort, level);
+      assert.equal(req.chat_template_kwargs.enable_thinking, level !== "off");
+      assert.equal(req.temperature, level === "off" ? 0.7 : 1);
+      assert.equal(req.reasoning_budget_tokens, level === "off" ? undefined : 8192);
+    }
+  }
+});
+
 test("Qwen4 GGUF always loads PLE, only adds BF16 for Vision and supports up to 256k", async () => {
   const { browserProfile, browserWeights, browserKVCache, kvCacheMiB } = await import("../lib/wllama/minicpm-model.js");
   const id = "Qwen4-35B-A3B-GSQ-RCO-IQ2_S-PLE_Q2_MSE";

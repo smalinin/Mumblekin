@@ -47,7 +47,7 @@ export async function changeReasoning(cfg, arg) {
   let value = arg.toLowerCase();
   const levels = cfg.provider === "browser" && browserModels[cfg.model].efforts;
   if (levels && value === "on") value = browserModels[cfg.model].effort;
-  if (levels && value === "off") value = "none";
+  if (levels && value === "off") value = browserModels[cfg.model].effortOff ?? "none";
   if (!options(cfg).includes(value)) throw Error("/reasoning " + options(cfg).join(" | "));
   const { config = {} } = await chrome.storage.local.get("config");
   let patch;

@@ -186,6 +186,8 @@ Both MedGemma 2 models appear at the end of the WebGPU list without ratings. The
 
 Hugging Face downloads the files automatically. For local loading, select both GGUF shards from the same folder. Choose the file ending in `00001-of-00002.gguf` in the first field and `00002-of-00002.gguf` in the second. For Vision also select [mmproj-Qwen4-35B-A3B-BF16.gguf](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF/blob/main/mmproj-Qwen4-35B-A3B-BF16.gguf). Tarkh files are incompatible with these profiles.
 
+Choose the Qwen4 level under **Reasoning** or use `/reasoning high`. Use `high` for everyday tasks (default), `xhigh` for complex tasks and `low` for faster replies. Use `/reasoning off` to disable thinking.
+
 Defaults include 128k context (up to 256k), 65,536 output tokens, an 8,192-token reasoning budget and Q8_0 KV cache. Full mode keeps reasoning and text tool calls with results in memory for the current chat as context permits. Changing system instructions or the tool list may require recomputation. Unloading the model clears the KV cache.
 
 **Reuse reasoning** is saved per WebGPU model. It requires Thinking and a compatible model template.

@@ -178,7 +178,7 @@ export function settings(cfg, onSave) {
   const sampler = samplingEditor($("sampling"), tr, () => ({
     provider: fields.provider.value,
     model: fields.provider.value === "browser" ? $("gpuModel").value : fields.model.value,
-    thinking: browserModels[$("gpuModel").value]?.efforts ? $("gpuEffort").value !== "none" : $("gpuThink").checked,
+    thinking: browserModels[$("gpuModel").value]?.efforts ? !["off", "none"].includes($("gpuEffort").value) : $("gpuThink").checked,
   }), sampling);
   $("origin").textContent = "Origin · " + location.origin;
   for (const {
