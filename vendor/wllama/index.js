@@ -5923,13 +5923,13 @@ var _Wllama = class _Wllama {
         throw new WllamaError("Invalid moe_cache_mib: " + cache, "load_error");
       const allQwen4Layers = modelFiles.ple && (((_s = params.n_gpu_layers) != null ? _s : 999) > 40 || params.n_gpu_layers === -1);
       const defaultBatch = allQwen4Layers && !params.moe_experts_in_ram && !params.moe_cpu && !params.moe_disk && isSupportWebGPU() ? 1024 : void 0;
-      const canPinLayers = allQwen4Layers && params.moe_experts_in_ram && !params.spec_type;
+      const canPinLayers = allQwen4Layers && params.moe_experts_in_ram && (!params.spec_type || params.spec_type === "draft-mtp");
       const widePrefill = !!modelFiles.ple && !!params.moe_experts_in_ram && cache >= 4096 && ((_t = params.n_ubatch) != null ? _t : 0) > 32;
       const autoResident = canPinLayers && (widePrefill || cache >= 6144) ? cache - (cache >= 8192 ? 1024 : 2048) : 0;
       const resident = (_u = params.moe_resident_mib) != null ? _u : autoResident;
       if (!Number.isInteger(resident) || resident < 0 || resident > 0 && (!canPinLayers || resident >= cache))
         throw new WllamaError(
-          "moe_resident_mib needs Qwen4 split GGUF, all layers on WebGPU, RAM experts, no draft and room for dynamic caching",
+          "moe_resident_mib needs Qwen4 split GGUF, all layers on WebGPU, RAM experts, no external draft and room for dynamic caching",
           "load_error"
         );
       if (params.moe_experts_in_ram) {

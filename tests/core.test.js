@@ -1601,7 +1601,7 @@ test("Qwen4 GGUF always loads PLE, only adds BF16 for Vision and supports 256k o
   const manual = browserProfile(id, { ...previous, miniOutputOverride: 4096, miniBudget: 1024 });
   assert.equal(manual.miniMaxTokens, 4096);
   assert.equal(manual.miniBudget, 1024);
-  assert.deepEqual(["f16","q8_0","q4_0"].map(k => kvCacheMiB(id, 256, k)), [6400,3400,1800]);
+  assert.deepEqual(["f16","q8_0","q4_0"].map(k => kvCacheMiB(id, 256, k)), [7040,3740,1980]);
 });
 
 test("WebGPU preserves reasoning only within the selected scope and model", async () => {
@@ -1986,27 +1986,42 @@ test("manual /compress ignores tools and auto mode and reports the retained tail
   assert.equal(session.entries.length, 4);
 });
 
-test("Qwen4 VRAM profiles match wllama and enable MTP only for fully resident experts", async () => {
-  const { browserModels, browserProfile, browserKVCache, estimatedVramMiB } = await import("../lib/wllama/minicpm-model.js");
+test("Qwen4 VRAM and MTP profiles match wllama for cached and resident experts", async () => {
+  const { browserModels, browserProfile, browserKVCache, kvCacheMiB, estimatedVramMiB } = await import("../lib/wllama/minicpm-model.js");
   const { runtimeOptions } = await import("../lib/wllama/runtime-settings.js");
   const { qwen4Config } = await import("../lib/wllama/qwen4-config.js");
   for (const [id, entry] of Object.entries(browserModels).filter(([, m]) => m.ple)) {
-    assert.equal(browserProfile(id).miniRuntime.vram, 12);
-    assert.equal(runtimeOptions(null, entry, "auto").moe_cache_mib, 6144);
+    assert.equal(browserProfile(id).miniRuntime.vram, 16);
+    assert.deepEqual(runtimeOptions(null, entry, "auto"), qwen4Config(16, 128, true));
+    assert.equal(browserProfile(id, {miniRuntime: {vram: 12}}).miniRuntime.vram, 12);
+    assert.equal(runtimeOptions({vram:12}, entry, "auto").moe_cache_mib, 6144);
     for (const vram of [12,16,20,24]) {
       for (const k of [64,128,256,512,1024]) {
-        const {miniRuntime,miniContextK} = browserProfile(id,{miniRuntime:{vram},miniContextK:k});
-        if (k > 256 && vram < 24) { assert.equal(miniContextK,128); continue; }
-        assert.equal(miniContextK,k);
-        const kv = browserKVCache(id,"auto",k,miniRuntime);
-        const preset = qwen4Config(vram,k);
-        assert.equal(kv,preset.cache_type_k);
-        assert.deepEqual(runtimeOptions(miniRuntime,entry,kv,k),{
-          ...preset, ...(vram >= 16 && {spec_type:"draft-mtp",spec_draft_n_max:2}),
-        });
-        assert.ok(Number.isFinite(estimatedVramMiB(id,k,"auto",null,miniRuntime)));
+        for (const mtp of [undefined, false, true]) {
+          const { miniRuntime, miniContextK } = browserProfile(id, {miniRuntime: {vram, mtp}, miniContextK: k});
+          if (k > 256 && vram < 24) { assert.equal(miniContextK,128); continue; }
+          assert.equal(miniContextK, k);
+          assert.equal(miniRuntime.mtp, mtp);
+          const kv = browserKVCache(id, "auto", k, miniRuntime);
+          const preset = qwen4Config(vram, k, mtp ?? (vram >= 16));
+          assert.equal(kv, preset.cache_type_k);
+          assert.deepEqual(runtimeOptions(miniRuntime, entry, kv, k), preset);
+          assert.ok(Number.isFinite(estimatedVramMiB(id, k, "auto", null, miniRuntime)));
+        }
       }
     }
+    const cached = { vram: 12, mtp: true };
+    const options = runtimeOptions(cached, entry, "auto", 128);
+    assert.equal(options.spec_type, "draft-mtp");
+    assert.equal(options.moe_cache_mib, 5376);
+    assert.equal(options.n_batch, 256);
+    assert.equal(options.n_ubatch, 256);
+    assert.equal(kvCacheMiB(id, 128, "auto", cached), 1870);
+    assert.equal(kvCacheMiB(id, 1024, "auto", {vram:24, mtp:true}), 7920);
+    assert.equal(estimatedVramMiB(id, 128, "auto", null, cached) / 1024, 10.57);
+    assert.equal(estimatedVramMiB(id, 256, "auto", null, {vram:16}) / 1024, 15.06);
+    assert.equal(estimatedVramMiB(id, 256, "auto", null, {vram:16, mtp:false}) / 1024, 14.30);
+    assert.equal(runtimeOptions({vram:12, mtp:"true"}, entry, "auto").spec_type, undefined);
     const manual = runtimeOptions({vram:12,batch:128,threads:3},entry,"q8_0",256);
     assert.equal(manual.n_threads,3);
     assert.equal(manual.n_ubatch,128);
