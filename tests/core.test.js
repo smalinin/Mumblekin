@@ -172,14 +172,17 @@ test("Neutrino reasoning levels reach the chat template and migrate old settings
   }
 });
 test("MedGemma profiles use 128K, Q8 KV and optional BF16 vision without ratings", () => {
-  const ids = ["medgemma-2-E4B-it-UD-Q8_K_XL", "medgemma-2-26B-A4B-it-AD-Q4_K_M"];
-  assert.deepEqual(Object.keys(browserModels).slice(-2), ids);
+  const ids = ["medgemma-2-E4B-it-UD-Q8_K_XL", "medgemma-2-E4B-it-UD-Q4_K_XL", "medgemma-2-26B-A4B-it-AD-Q4_K_M"];
+  assert.deepEqual(Object.keys(browserModels).slice(-3), ids);
+  assert.equal(browserModels[ids[1]].size, 5126245600);
+  assert.deepEqual(browserModels[ids[1]].projector, browserModels[ids[0]].projector);
+  assert.ok(estimatedVramMiB(ids[1], 128, "auto") < estimatedVramMiB(ids[0], 128, "auto"));
   for (const [i, id] of ids.entries()) {
     const m = browserModels[id];
     assert.equal(m.rating, undefined);
     assert.equal(browserProfile(id).miniContextK, 128);
     assert.equal(browserKVCache(id, "auto"), "q8_0");
-    assert.deepEqual([m.batch, m.ubatch, m.threads], [512, 512, i ? undefined : 6]);
+    assert.deepEqual([m.batch, m.ubatch, m.threads], [512, 512, i === 2 ? undefined : 6]);
     assert.ok(m.url.endsWith("/" + id + ".gguf"));
     assert.ok(m.projector.url.endsWith("BF16.gguf"));
   }
@@ -190,7 +193,7 @@ test("local WebGPU caching requires opt-in per model", () => {
   assert.equal(browserProfile(miniId, { miniCacheLocal: true }).miniCacheLocal, true);
 });
 test("wllama terminal profiles and text tools", () => {
-  assert.equal(Object.keys(browserModels).length, 11);
+  assert.equal(Object.keys(browserModels).length, 12);
   assert.equal(browserProfile(miniId).miniContextK, 64);
   assert.equal(browserProfile(miniId).miniMaxTokens, 16384);
   assert.equal(defaults.max_tokens, 65536);
@@ -511,7 +514,7 @@ test("WebGPU only takes inline images with a vision projector enabled", () => {
     { type: "image_url", image_url: { url: "data:image/png;base64,YQ==" } },
   ];
   const ids = Object.keys(browserModels).filter((id) => browserModels[id].projector);
-  assert.equal(ids.length, 8);
+  assert.equal(ids.length, 9);
   for (const model of ids) {
     const cfg = { model, provider: "browser", profile: { miniVision: false } };
     assert.throws(() => checkImages(cfg));
@@ -787,7 +790,8 @@ test("Remember schemas per chat, filtering changed permissions and role", () => 
 });
 for (const mode of ["search", "groups", "hybrid"])
   test("Router adds schemas on the next model turn: " + mode, async (t) => {
-    const cfg = { ...routerConfig, routerMode: mode };
+    const cfg = { ...routerConfig, routerMode: mode, routerShow: false };
+    const events = [];
     const requests = [];
     const helper = mode === "search" ? "search_tools" : "load_tools";
     const args = mode === "search" ? { query: "read_js_howto" } : { groups: ["development"] };
@@ -802,6 +806,7 @@ for (const mode of ["search", "groups", "hybrid"])
                 ? { content: "ok" }
                 : {
                     role: "assistant",
+                    content: "step " + i,
                     tool_calls: [
                       {
                         id: "a" + i,
@@ -824,9 +829,11 @@ for (const mode of ["search", "groups", "hybrid"])
       signal: AbortSignal.timeout(2000),
       approve: () => assert.fail(),
       status() {},
-      log() {},
-      delta() {},
+      log(name) { events.push(name); },
+      delta(text) { events.push(text); },
+      finishReply() { events.push("end"); },
     });
+    assert.deepEqual(events, ["step 1", "end", "step 2", "end", "read_js_howto", "ok"]);
     assert.equal(requests.length, 3);
     assert.deepEqual(
       requests[0].tools.map((t) => t.function.name),
@@ -2027,4 +2034,18 @@ test("Qwen4 VRAM and MTP profiles match wllama for cached and resident experts",
     assert.equal(manual.n_ubatch,128);
     assert.equal(manual.cache_type_v,"q8_0");
   }
+});
+
+test("Local LLM keeps only measured prefill and cache across partial samples", async () => {
+  const { promptDisplay } = await import("../lib/ai/stats.js");
+  let previous = promptDisplay(null, { pp: 400, cache: 75, tg: 30, output: 100, total: 250 });
+  for (const sample of [{}, { pp: null, cache: null, tg: 40 }]) {
+    previous = promptDisplay(previous, sample);
+    assert.deepEqual(previous, { pp: 400, cache: 75, previousPP: true, previousCache: true });
+  }
+  previous = promptDisplay(previous, { cache: 0 });
+  assert.deepEqual(previous, { pp: 400, cache: 0, previousPP: true, previousCache: false });
+  previous = promptDisplay(previous, { pp: 320 });
+  assert.deepEqual(previous, { pp: 320, cache: 0, previousPP: false, previousCache: true });
+  assert.equal(promptDisplay(null, {}).cache, undefined);
 });

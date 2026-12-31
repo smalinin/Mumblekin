@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import { idleTimer } from "./lib/wllama/runtime-settings.js";
 import { clearToolHistory } from "./lib/ai/tool-history.js";
-import { statsTitle, streamContext } from "./lib/ai/stats.js";
+import { promptDisplay, statsTitle, streamContext } from "./lib/ai/stats.js";
 import { ask } from "./components/confirmation.js";
 import { attachHowTo } from "./components/howto.js";
 import { scheduler } from "./components/scheduler.js";
@@ -274,21 +274,25 @@ $("routerBadge").onclick = () => {
   $("routerMode").focus();
 };
 const statsSteps = [];
+let lastPrompt;
 function showStats(stats, liveStats = false) {
   if (!stats) statsSteps.length = 0;
   else if (!liveStats) statsSteps.push(stats);
   stats ??= {};
+  const display = cfg.provider === "local" ? (lastPrompt = promptDisplay(lastPrompt, stats)) : stats;
+  const previous = tr("* Last measured value. No new measurement yet.", "* Последнее измеренное значение. Новых данных пока нет.");
   const group = $("gpuStats");
   group.hidden = false;
   const speed = (value) =>
     Number.isFinite(value) && value > 0
       ? value.toLocaleString(cfg.lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " t/s"
       : "—";
-  $("ppSpeed").textContent = "pp " + speed(stats.pp);
+  $("ppSpeed").textContent = "pp " + speed(display.pp) + (display.previousPP ? "*" : "");
   $("ppSpeed").title = tr(
     "Prompt processing speed, excluding cached tokens",
     "Скорость обработки новых входных токенов без кешированных",
   );
+  if (display.previousPP) $("ppSpeed").title += "\n" + previous;
   $("tgSpeed").textContent = "tg " + (stats.estimated ? "≈" : "") + speed(stats.tg);
   $("tgSpeed").title = stats.estimated
     ? tr("Output tokens divided by total request time, including latency and prompt processing",
@@ -308,14 +312,15 @@ function showStats(stats, liveStats = false) {
   const details = cfg.provider === "browser" && loadedDetails(cfg);
   if (details) $("tgSpeed").title += "\n" + details;
   const cache = $("cacheRate");
-  const percent = stats.cache?.toLocaleString(cfg.lang, { maximumFractionDigits: 1 });
-  cache.textContent = "cache " + (percent ? percent + "%" : "—");
+  const percent = display.cache?.toLocaleString(cfg.lang, { maximumFractionDigits: 1 });
+  cache.textContent = "cache " + (percent ? percent + "%" : "—") + (display.previousCache ? "*" : "");
   const description = cfg.provider === "browser"
     ? tr("Input tokens reused from KV cache", "Входные токены из KV-кеша")
     : tr("Metrics appear when the API reports them, often at the end of the response.",
       "Метрики появятся, когда API их передаст, часто в конце ответа.");
   const rows = liveStats ? [...statsSteps, stats] : statsSteps;
   cache.title = rows.length ? statsTitle(rows, cfg.lang) : description;
+  if (display.previousCache) cache.title = previous + "\n" + cache.title;
 }
 function render() {
   translate(cfg.lang);
@@ -324,6 +329,7 @@ function render() {
   roleSelect.replaceChildren(...Object.entries(roles).map(([id, role]) => new Option(tr(...role.label), id)));
   roleSelect.value = cfg.role;
   roleSelect.setAttribute("aria-label", tr("Assistant role", "Роль напарника"));
+  lastPrompt = null;
   showStats();
   syncEject();
   const enter = cfg.sendKey === "enter";
@@ -481,7 +487,22 @@ function busy(value) {
   ))
     edit.disabled = value;
 }
+let modelToastTimer;
+function modelToast(failed) {
+  const toast = $("modelToast");
+  const text = failed
+    ? tr("Could not load model", "Не удалось загрузить модель")
+    : tr("Model loaded", "Модель загружена");
+  toast.classList.toggle("error", failed);
+  toast.hidden = false;
+  toast.textContent = text + " · " + browserModels[cfg.model].label;
+  modelToastTimer = setTimeout(() => { toast.hidden = true; }, failed ? 3000 : 2000);
+}
+
 async function loadModel(signal) {
+  if (isLoaded(cfg)) return;
+  clearTimeout(modelToastTimer);
+  $("modelToast").hidden = true;
   const bar = $("modelProgress");
   try {
     await prepare(cfg, signal, (text, percent) => {
@@ -491,10 +512,19 @@ async function loadModel(signal) {
       else bar.removeAttribute("value");
       bar.hidden = false;
     });
-    showStats();
+    signal.throwIfAborted();
+  } catch (error) {
+    signal.throwIfAborted();
+    modelToast(true);
+    if (/^abort(ed)?[.!]?$/i.test(error.message?.trim()) || error.name === "AbortError")
+      throw Error(tr("WebGPU interrupted model loading. Try a smaller context or reload the page.",
+        "Загрузка модели WebGPU прервалась. Попробуйте уменьшить контекст или перезагрузить страницу."));
+    throw error;
   } finally {
     bar.hidden = true;
   }
+  showStats();
+  modelToast(false);
 }
 
 async function loadSavedModel() {
@@ -748,6 +778,7 @@ async function send(replay) {
   }
   function finish(interrupted = false) {
     clearTimeout(timer);
+    timer = null;
     if (!reply) return;
     reply.interrupted = interrupted;
     view.body.classList.remove("ai-streaming");
@@ -882,8 +913,6 @@ async function send(replay) {
       status,
       approve: chatApprover(cfg, tab, signal),
       log: (name, args, result) => {
-        finish();
-        timer = null;
         if (isPageTool(name)) {
           append({
             role: "tool",

@@ -1259,10 +1259,11 @@ try {
   assert.ok(await panel.isHidden("#tgSpeed"));
   assert.ok(await panel.isHidden("#gpuEject"));
   const modelLabels = await panel.locator("#gpuModel option").allTextContents();
-  assert.equal(modelLabels.length, 11);
-  assert.match(modelLabels.at(-2), /^MedGemma 2 E4B UD-Q8_K_XL - /);
+  assert.equal(modelLabels.length, 12);
+  assert.match(modelLabels.at(-3), /^MedGemma 2 E4B UD-Q8_K_XL - /);
+  assert.match(modelLabels.at(-2), /^MedGemma 2 E4B UD-Q4_K_XL - /);
   assert.match(modelLabels.at(-1), /^MedGemma 2 26B-A4B AD-Q4_K_M - /);
-  for (const label of modelLabels.slice(0, -2)) {
+  for (const label of modelLabels.slice(0, -3)) {
     assert.match(label, /^★ [0-5]\.\d .+ - [\d.,]+ (GB|ГБ)$/);
   }
   assert.equal(await panel.locator('#gpuModel option[value="MiniCPM5-15B-A2.5B-Tarkh-v2-L"]').count(), 0);
@@ -1375,6 +1376,8 @@ try {
   await panel.evaluate(() => finishLoad());
   await panel.waitForFunction(() => document.getElementById("modelProgress").hidden);
   assert.match(await panel.innerText("#status"), /Model ready/);
+  assert.match(await panel.innerText("#modelToast:not(.error)"), /Model loaded.*Nanbeige/);
+  assert.ok(await panel.isVisible("#modelToast"));
   assert.equal(await panel.getAttribute("#status", "data-activity"), null);
   await click("settings");
   await panel.selectOption("#gpuContext", "16");
@@ -1383,6 +1386,7 @@ try {
   await click("send");
   await panel.waitForFunction(() => document.getElementById("modelProgress").hidden);
   assert.match(await panel.innerText("#status"), /Loading stopped/);
+  assert.ok(await panel.isHidden("#modelToast"));
   await panel.evaluate(() => {
     navigator.gpu.requestAdapter = async () => null;
   });
@@ -1391,6 +1395,8 @@ try {
   await panel.waitForFunction(() =>
     document.querySelector("#status").textContent.includes("No hardware WebGPU adapter"),
   );
+  assert.match(await panel.innerText("#modelToast.error"), /Could not load model.*Nanbeige/);
+  assert.ok(await panel.isVisible("#modelToast"));
   assert.equal(await panel.isVisible("#modelProgress"), false);
   assert.equal(await panel.isEnabled("#settings"), true);
   await panel.evaluate(() => {

@@ -25,6 +25,7 @@
   --accent: #8daaff;
   --hover: #25314b;
   --red: #ff6677;
+  --green: #59daac;
   font:
     13px/1.5 "Inter",
     system-ui,
@@ -42,6 +43,7 @@
   --accent: #315abe;
   --hover: #e6eeff;
   --red: #cd1c36;
+  --green: #007557;
 }
 * {
   box-sizing: border-box;
@@ -602,6 +604,25 @@ small {
 }
 #error:empty {
   display: none;
+}
+#modelToast {
+  position: fixed;
+  z-index: 20;
+  bottom: 14px;
+  right: 14px;
+  max-width: min(360px, calc(100% - 28px));
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid currentColor;
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--green);
+  box-shadow: 0 4px 16px #0003;
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+#modelToast.error {
+  color: var(--red);
 }
 #modelProgress {
   flex: none;

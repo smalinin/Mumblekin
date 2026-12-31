@@ -181,7 +181,7 @@ The **⏏** button beside the context meter unloads an idle WebGPU model from me
 
 [MedGemma 2 E4B](https://huggingface.co/unsloth/medgemma-2-E4B-it-GGUF) · [MedGemma 2 26B-A4B](https://huggingface.co/AtomicChat/medgemma-2-26B-A4B-it-GGUF)
 
-Both MedGemma 2 models appear at the end of the WebGPU list without ratings. They default to 128K context and batches of 512. E4B requests six CPU threads. For local Vision, select the matching BF16 projector from the same repository as the model.
+E4B is available in UD-Q8_K_XL and UD-Q4_K_XL. All MedGemma 2 variants appear at the end of the WebGPU list without ratings. They default to 128K context and batches of 512. E4B requests six CPU threads. For local Vision, select the matching BF16 projector from the same repository as the model.
 
 **[Qwen4-35B-A3B GSQ-RCO IQ2_S](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF)** comes in two variants. [Q2-MSE](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF/tree/main/Q2-MSE) uses 19.15 GB of disk space and 5.36 GiB of RAM for PLE. [Q1](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF/tree/main/Q1_0) uses 16.27 GB of disk space and 2.68 GiB of RAM for PLE.
 

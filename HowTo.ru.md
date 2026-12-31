@@ -181,7 +181,7 @@
 
 [MedGemma 2 E4B](https://huggingface.co/unsloth/medgemma-2-E4B-it-GGUF) · [MedGemma 2 26B-A4B](https://huggingface.co/AtomicChat/medgemma-2-26B-A4B-it-GGUF)
 
-Обе модели MedGemma 2 находятся в конце списка WebGPU без рейтинга. По умолчанию контекст составляет 128K, размер батча и микробатча — 512. E4B запрашивает шесть потоков CPU. Для локального режима Vision выберите модуль BF16 из того же репозитория, что и модель.
+Для E4B доступны квантизации UD-Q8_K_XL и UD-Q4_K_XL. Все варианты MedGemma 2 находятся в конце списка WebGPU без рейтинга. По умолчанию контекст составляет 128K, размер батча и микробатча — 512. E4B запрашивает шесть потоков CPU. Для локального режима Vision выберите модуль BF16 из того же репозитория, что и модель.
 
 **[Qwen4-35B-A3B GSQ-RCO IQ2_S](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF)** доступна в двух вариантах. [Q2-MSE](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF/tree/main/Q2-MSE) занимает 19,15 ГБ на диске и использует 5,36 ГиБ ОЗУ для PLE. Для [Q1](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF/tree/main/Q1_0) нужно 16,27 ГБ на диске и 2,68 ГиБ ОЗУ для PLE.
 
