@@ -33,6 +33,9 @@ try {
     await save({ ...fresh(), title: "Test", entries: [
       { role: "user", content },
       { role: "assistant", content, interrupted: true },
+      { role: "assistant", content: 'График:<html><head><title>Monthly</title></head><body><svg id="plot"></svg>' +
+        '<script>document.getElementById("plot").append(document.createElement("rect"))</script></body></html>' },
+      { role: "assistant", content: 'До\n<iframe srcdoc="&lt;title&gt;Embedded&lt;/title&gt;"></iframe>\nПосле' },
       { role: "assistant", content: "a".repeat(4200) + "\n\n" + content +
         "\n\n~~~svg\n<svg style='display:block;width:100%;height:auto'><circle cx='400' cy='250' r='120'/><text x='32' y='402'>June</text></svg>\n~~~" },
     ] });
@@ -41,11 +44,11 @@ try {
     await p.click("#history");
     await p.click("#list .row button");
     await p.waitForSelector(".artifact");
-    assert.equal(await p.locator(".artifact").count(), 2);
+    assert.equal(await p.locator(".artifact").count(), 4);
     assert.equal(await p.locator(".artifact iframe").count(), 0);
   };
   await open();
-  const app = p.locator(".artifact").first();
+  const app = p.locator(".artifact").nth(2);
   const controls = app.locator(".artifact-bar button");
   await controls.nth(0).click();
   const view = app.frameLocator("iframe");
@@ -89,9 +92,18 @@ try {
   await popup.locator("button").last().click();
   await controls.nth(2).click();
   assert.equal(await app.locator("iframe").count(), 0);
+  const monthly = p.locator(".artifact").first();
+  assert.equal(await monthly.locator("strong").textContent(), "Monthly");
+  assert.equal(await p.locator(".artifact").nth(1).locator("code").textContent().then(s => s.trim()), "<title>Embedded</title>");
+  await monthly.locator("button").first().click();
+  const bar = monthly.frameLocator("iframe").locator("#plot rect");
+  await bar.waitFor({ state: "attached" });
+  assert.ok(await bar.evaluate(node => node instanceof SVGRectElement));
   const chart = p.locator(".artifact").last();
   await chart.locator("button").first().click();
   const plot = chart.frameLocator("iframe").locator("svg[viewBox]");
+  await p.bringToFront();
+  await chart.locator("iframe").scrollIntoViewIfNeeded();
   await plot.waitFor();
   assert.ok(await plot.evaluate(svg =>
     svg.querySelector("text").getBoundingClientRect().bottom <= svg.getBoundingClientRect().bottom));

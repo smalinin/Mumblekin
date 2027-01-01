@@ -168,9 +168,11 @@ Settings exports include these profiles. Each WebGPU model has separate Thinking
 
 ## Browser WebGPU with wllama
 
+All WebGPU models offer 160K, 192K, 224K and 256K. Reduce the context if your model does not support this length or memory is insufficient.
+
 1. Choose **Settings → Connection → Browser WebGPU · wllama**. This mode needs no model server, API key or CORS setup. Click **Check WebGPU**. A hardware adapter with `shader-f16` support is required. Check `chrome://gpu` for diagnostics.
 2. Select a model and source. For **Hugging Face**, allow the download hosts on the first save. The extension downloads weights into its own browser profile storage, separate from the copilot cache. The browser may evict them when storage runs low. For a **local file**, choose the matching GGUF file. The extension checks its exact size and signature. Where supported, **Local file** remembers read-only links to the model, PLE and Vision files by default. After restart the browser may ask for permission again. Use **Forget file links** to remove the links for this model. If the file moved or the browser lacks this feature, select the files again or use the optional cache. **Save model in browser cache** is off by default. Enable it for a local file to reuse it after restart. A copy of the model and selected Vision and PLE files takes additional disk space. Turning the option off keeps the copy. To remove it, select **Local file** and click **Delete cached model**. Saved links can also restore files after cache eviction.
-3. Check the VRAM estimate for your context length and KV cache. The extension cannot measure available memory. Try 8K or 16K to reduce usage. Thinking and output limits are saved per model. Leave the output field blank for Auto. MiniCPM5 defaults to Thinking on, a 64K context and 16,384 output tokens.
+3. Check the VRAM estimate for your context length and KV cache. The extension cannot measure available memory. Try 8K or 16K to reduce usage. Thinking and output limits are saved per model. Leave the output field blank for Auto. All WebGPU models default to 128K context. MiniCPM5 defaults to Thinking on and 16,384 output tokens.
 4. Click **Save and load**. A progress indicator above the composer shows percentages and file sizes. The extension loads the model into GPU memory and warms it up. Wait for **Model ready**. **Save only** defers loading until the first request. The answer appears when generation finishes. The red square stops the worker and releases it. After a response, click **Unload** or close the panel to release VRAM. Clearing the disk cache is a separate action.
 
 **Reasoning budget** appears when WebGPU Thinking is on. Auto (default) leaves the output limit shared between reasoning and the answer. Choose 4K, 8K, 16K, 32K, 48K or Custom (1–65,535 tokens) per model. With an explicit budget, the app reserves 25% of Max output, up to 1,024 tokens, for closing the reasoning block and answering. The displayed budget reflects this cap. For example, try 8K with 16K Max output. Enforcement depends on the model template. If generation stops at the output limit, reduce the budget or increase Max output.
@@ -181,13 +183,15 @@ The **⏏** button beside the context meter unloads an idle WebGPU model from me
 
 [MedGemma 2 E4B](https://huggingface.co/unsloth/medgemma-2-E4B-it-GGUF) · [MedGemma 2 26B-A4B](https://huggingface.co/AtomicChat/medgemma-2-26B-A4B-it-GGUF)
 
-E4B is available in UD-Q8_K_XL and UD-Q4_K_XL. All MedGemma 2 variants appear at the end of the WebGPU list without ratings. They default to 128K context and batches of 512. E4B requests six CPU threads. For local Vision, select the matching BF16 projector from the same repository as the model.
+E4B is available in UD-Q8_K_XL and UD-Q4_K_XL. All MedGemma 2 variants appear at the end of the WebGPU list without ratings. They default to 128K context. For Gemma 4 and MedGemma 2, Auto sets both Batch size and UBatch size to 1024. E4B requests six CPU threads. For local Vision, select the matching BF16 projector from the same repository as the model.
 
 **[Qwen4-35B-A3B GSQ-RCO IQ2_S](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF)** comes in two variants. [Q2-MSE](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF/tree/main/Q2-MSE) uses 19.15 GB of disk space and 5.36 GiB of RAM for PLE. [Q1](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF/tree/main/Q1_0) uses 16.27 GB of disk space and 2.68 GiB of RAM for PLE.
 
 Hugging Face downloads the files automatically. For local loading, select both GGUF shards from the same folder. Choose the file ending in `00001-of-00002.gguf` in the first field and `00002-of-00002.gguf` in the second. For Vision also select [mmproj-Qwen4-35B-A3B-BF16.gguf](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF/blob/main/mmproj-Qwen4-35B-A3B-BF16.gguf). Tarkh files are incompatible with these profiles.
 
 Under **Memory and context → VRAM profile** choose the memory available to Qwen4. The default is **Standard · 16 GiB** with a 128K context. This profile suits 64–256K. Saved profiles take precedence. Auto uses the wllama profiles for both variants.
+
+For 160K, 192K and 224K, Qwen4 uses the 256K allocation profile with the selected context length.
 
 | VRAM | Expert placement with MTP on Auto | Auto KV cache |
 |---|---|---|
@@ -207,8 +211,8 @@ Defaults include 128k context (up to 1M on the 24 GiB profile), 65,536 output to
 **Reuse reasoning** is saved per WebGPU model. It requires Thinking and a compatible model template.
 
 - **Off**. The model receives the conversation and tool calls without previous reasoning.
-- **Tool calls** (default except for Qwen4, Inkling 2 Mini, Nanbeige4.3 and MiniCPM5) includes reasoning from the current request when returning tool results to the model. A new question starts a new cycle.
-- **Full** (default for Qwen4, Inkling 2 Mini, Nanbeige4.3 and all MiniCPM5 variants) also reuses reasoning from completed replies by the same model in the open chat. Enable it before the conversation. Older blocks are skipped when context is limited. Reloading the app clears this memory. Showing Thinking in the chat is a separate setting.
+- **Tool calls** (default except for Qwen4, Inkling 2 Mini and MiniCPM5) includes reasoning from the current request when returning tool results to the model. A new question starts a new cycle.
+- **Full** (default for Qwen4, Inkling 2 Mini and all MiniCPM5 variants) also reuses reasoning from completed replies by the same model in the open chat. Enable it before the conversation. Older blocks are skipped when context is limited. Reloading the app clears this memory. Showing Thinking in the chat is a separate setting.
 
 | Model | Automatic KV format |
 | --- | --- |
@@ -217,7 +221,6 @@ Defaults include 128k context (up to 1M on the 24 GiB profile), 65,536 output to
 | Gemma 4 E2B and E4B | FP16 |
 | Qwen4-35B-A3B (IQ2-S  ple=Q2-MSE), Qwen4-35B-A3B (IQ2-S  ple=Q1) | Q8_0 / Q4_0 |
 | Inkling 2 Mini IQ2_S, Neutrino 2 | Q8_0 |
-| Nanbeige4.3 Q6_K | Q4_0 |
 
 **WebGPU streaming** in model settings updates the chat every 3 seconds by default. Choose 1 or 5 seconds or turn streaming off. The last batch appears as soon as generation ends. Each model retains its own interval. To compare speeds, repeat the same prompt in new chats with identical context size and Thinking settings.
 

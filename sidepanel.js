@@ -29,7 +29,7 @@ import { activeTools, tools } from "./lib/tools/index.js";
 import { thinkingCard, thinkingView } from "./lib/ai/thinking.js";
 import { runAgent, usage, compressibleCount } from "./lib/ai/agent.js";
 import { tr, createWebClient } from "./lib/ai/web-client.js";
-import { artifacts } from "./components/artifacts.js";
+import { artifactMarkdown, artifacts } from "./components/artifacts.js";
 import { renderMarkdown, watchMarkdownWidth } from "./lib/ai/markdown.js";
 import { active, pageAddress, bindTab } from "./lib/browser/tab.js";
 import { originsFor } from "./lib/browser/network.js";
@@ -176,13 +176,14 @@ function message(entry, preview = entry.content) {
   if (entry.role === "user") messageActions(block, body, entry, cfg, send, !!controller);
   chat.append(block);
   const update = () => {
-    renderMarkdown(body, entry.content, (part) => {
+    const complete = entry.role === "assistant" && !entry.interrupted && !body.classList.contains("ai-streaming");
+    renderMarkdown(body, complete ? artifactMarkdown(entry.content) : entry.content, (part) => {
       for (const node of part.querySelectorAll("pre")) {
         const code = node.querySelector("code");
         if (code) node.prepend(copy(() => code.textContent));
       }
     });
-    if (entry.role === "assistant" && !entry.interrupted && !body.classList.contains("ai-streaming")) artifacts(body);
+    if (complete) artifacts(body);
     if (entry.interrupted && !block.querySelector("small"))
       block.append(el("small", tr("Interrupted", "Прервано")));
   };
