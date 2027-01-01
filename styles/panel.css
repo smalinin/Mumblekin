@@ -364,10 +364,34 @@ textarea {
 .hint {
   padding: 5px 3px 0;
 }
-#status {
+#statusLine {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 12px;
   padding: 5px 16px;
+}
+#status {
   overflow-wrap: anywhere;
 }
+#reasoningLabel {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  white-space: nowrap;
+  font-size: var(--small-size);
+  color: var(--dim);
+}
+#reasoningLevel {
+  field-sizing: content;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 6px;
+  color: var(--accent);
+  background: var(--panel);
+}
+#reasoningLevel:hover { border-color: var(--accent); }
+#reasoningLevel:disabled { opacity: .65; cursor: default; }
 #status[data-activity]::before {
   content: attr(data-activity) " · " / "";
   white-space: pre;

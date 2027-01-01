@@ -23,6 +23,22 @@ function options(cfg) {
     ? browserModels[cfg.model].efforts || ["on", "off"]
     : Array.from($("config").elements.reasoning.options, (o) => o.value || "default");
 }
+function currentLevel(cfg) {
+  return cfg.provider === "browser"
+    ? cfg.profile.miniEffort ?? (cfg.profile.miniThinking ? "on" : "off")
+    : cfg.reasoning || "default";
+}
+
+export function refreshReasoning(cfg) {
+  const select = $("reasoningLevel");
+  select.title = tr("Reasoning level", "Уровень рассуждений");
+  select.replaceChildren(...options(cfg).map(value => {
+    const label = value === "xhigh" ? "XHigh" : value[0].toUpperCase() + value.slice(1);
+    return new Option(label, value);
+  }));
+  select.value = currentLevel(cfg);
+}
+
 function choices(cfg) {
   const available = activeTools(cfg).map((t) => t.function.name);
   return [
@@ -104,10 +120,7 @@ export function attachCommands(cfg, input, resize, send) {
     const text = input.value.trimStart().toLowerCase();
     if ($("send").classList.contains("running") || !text.startsWith("/")) return;
     const levels = /^\/reasoning\s+\S*$/.test(text);
-    const current =
-      cfg.provider === "browser"
-        ? cfg.profile.miniEffort ?? (cfg.profile.miniThinking ? "on" : "off")
-        : cfg.reasoning || "default";
+    const current = currentLevel(cfg);
     const entries = levels
       ? options(cfg).map((v) => ["reasoning " + v, v === current ? tr("✓ Current", "✓ Выбрано") : ""])
       : choices(cfg);

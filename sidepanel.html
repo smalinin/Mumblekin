@@ -28,7 +28,10 @@
       ><span id="private" hidden data-i="Temporary|Временный"></span>
     </div>
     <main id="chat"></main>
-    <section id="status" role="status" hidden></section>
+    <div id="statusLine">
+      <section id="status" role="status" hidden></section>
+      <label id="reasoningLabel">Reasoning<select id="reasoningLevel"></select></label>
+    </div>
     <div id="modelToast" role="status" hidden></div>
     <progress id="modelProgress" aria-labelledby="status" max="100" hidden></progress>
     <footer>

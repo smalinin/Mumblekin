@@ -1025,9 +1025,13 @@ try {
   await panel.fill("#input", "/search query");
   await panel.press("#input", "Escape");
   assert.equal(await panel.inputValue("#input"), "/search query");
+  await panel.selectOption("#reasoningLevel", "low");
+  await panel.waitForFunction(() => !document.querySelector("#reasoningLevel").disabled);
+  assert.equal(await panel.inputValue("#input"), "/search query");
+  assert.equal(await panel.evaluate(async () => (await chrome.storage.local.get("config")).config.reasoning), "low");
   await panel.fill("#input", "/reasoning high");
   await panel.press("#input", "Control+Enter");
-  await panel.waitForFunction(() => document.querySelector("#status").textContent.includes("high"));
+  await panel.waitForFunction(() => document.querySelector("#reasoningLevel").value === "high");
   const pasteText = (text) =>
     panel.evaluate((text) => {
       const data = new DataTransfer();

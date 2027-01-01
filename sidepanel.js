@@ -23,7 +23,7 @@ import { browserModels } from "./lib/wllama/minicpm-model.js";
 import { $, el, button, icon, translate, chatApprover, revokeChat, sectionHeading } from "./components/ui.js";
 import { settings, readSettings } from "./components/settings.js";
 import { visibleGroups } from "./lib/ai/prompt-collection.js";
-import { attachCommands, parseCommand, changeReasoning, directCommand } from "./components/commands.js";
+import { attachCommands, parseCommand, changeReasoning, refreshReasoning, directCommand } from "./components/commands.js";
 import { customEditor } from "./components/custom-tools.js";
 import { activeTools, tools } from "./lib/tools/index.js";
 import { thinkingCard, thinkingView } from "./lib/ai/thinking.js";
@@ -325,6 +325,7 @@ function showStats(stats, liveStats = false) {
 }
 function render() {
   translate(cfg.lang);
+  refreshReasoning(cfg);
   notebook.render();
   references.render();
   roleSelect.replaceChildren(...Object.entries(roles).map(([id, role]) => new Option(tr(...role.label), id)));
@@ -406,6 +407,20 @@ const blocks = pastedText(input, () => {
 });
 const photos = attachments(cfg, status, meter);
 const commands = attachCommands(cfg, input, resize, send);
+const reasoningLevel = $("reasoningLevel");
+let savingLevel = false;
+async function setReasoning(value) {
+  if (savingLevel || controller) return;
+  savingLevel = reasoningLevel.disabled = true;
+  try {
+    await changeReasoning(cfg, value);
+  } finally {
+    savingLevel = false;
+    reasoningLevel.disabled = !!controller;
+    refreshReasoning(cfg);
+  }
+}
+reasoningLevel.onchange = () => setReasoning(reasoningLevel.value).catch(report);
 const notebook = await library(
   cfg,
   () => session,
@@ -443,6 +458,7 @@ $("options").addEventListener("close", syncEject);
 function busy(value) {
   syncEject();
   roleSelect.disabled = value;
+  reasoningLevel.disabled = value || savingLevel;
   $("routerBadge").disabled = value;
   const state = $("status");
   clearInterval(activityTimer);
@@ -561,7 +577,7 @@ function confirmSend(replay, warnings) {
 }
 
 async function send(replay) {
-  if (controller || $("confirmation").open) return;
+  if (controller || savingLevel || $("confirmation").open) return;
   if (photos.loading) return status(tr("Preparing images…", "Подготовка изображений…"));
   const images = replay ? replay.entry.images || [] : photos.items.slice();
   const prompt = replay
@@ -656,14 +672,14 @@ async function send(replay) {
       return;
     }
     try {
-      const changed = await changeReasoning(cfg, cmd.arg);
+      await setReasoning(cmd.arg);
       if (!replay && blocks.value().trim() === prompt) {
         input.value = "";
         blocks.clear();
       }
       commands.close();
       resize();
-      status(changed);
+      status("");
     } catch (error) {
       report(error);
     }

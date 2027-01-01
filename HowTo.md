@@ -316,6 +316,8 @@ The camera captures the visible page area. If needed, click the extension icon o
 
 Type `/` at the beginning of a message. The menu filters as you type. Select with the mouse or ↑ and ↓. Tab completes the command, your send shortcut confirms a selection or runs a command with arguments, and Esc closes the menu.
 
+Click the **Reasoning** selector next to the model status to change the level for subsequent requests. The choices depend on the model. Your draft stays in place.
+
 | Command | Action |
 | --- | --- |
 | `/memory` | View and manage saved notes for the current endpoint. |
