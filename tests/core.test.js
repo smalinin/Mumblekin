@@ -193,7 +193,7 @@ test("local WebGPU caching requires opt-in per model", () => {
   assert.equal(browserProfile(miniId, { miniCacheLocal: true }).miniCacheLocal, true);
 });
 test("wllama terminal profiles and text tools", () => {
-  assert.equal(Object.keys(browserModels).length, 11);
+  assert.equal(Object.keys(browserModels).length, 10);
   assert.equal(browserProfile(miniId).miniContextK, 128);
   assert.equal(browserProfile(miniId).miniMaxTokens, 16384);
   assert.equal(defaults.max_tokens, 65536);
@@ -1639,8 +1639,8 @@ test("WebGPU preserves reasoning only within the selected scope and model", asyn
   assert.deepEqual(fields(miniRequest({ messages }, inkling, false, false)), ["", "", "", ""]);
   for (const miniPreserve of ["off", "tools"])
     assert.equal(browserProfile(inkling, { miniPreserve }).miniPreserve, miniPreserve);
-  for (const variant of ["MIX-Q4_K_M", "MIX-IQ3_XS"]) {
-    const id = "MiniCPM5-15B-A2.5B-" + variant;
+  {
+    const id = miniId;
     assert.equal(browserProfile(id).miniPreserve, "full");
     assert.equal(browserProfile(id).miniThinking, true);
     assert.equal(browserProfile(id, { miniThinking: false }).miniThinking, false);
@@ -1714,7 +1714,12 @@ test("Inkling IQ2_S defaults to 128K with 512 batches, quantized KV and an optio
     await import("../lib/wllama/minicpm-model.js");
   const id = "Inkling-2-Mini-GSQ-RCO-IQ2_S";
   const sample = miniRequest({ messages: [] }, id);
-  assert.deepEqual([sample.temperature, sample.top_p, sample.top_k, sample.min_p], [1, 1, 0, 0]);
+  assert.deepEqual(
+    [sample.temperature, sample.top_p, sample.top_k, sample.min_p, sample.repeat_penalty, sample.presence_penalty],
+    [1, 0.95, 0, 0.02, 1.05, 0.1],
+  );
+  const custom = miniRequest({ messages: [], overrides: { min_p: 0, repeat_penalty: 1 } }, id);
+  assert.deepEqual([custom.min_p, custom.repeat_penalty, custom.presence_penalty], [0, 1, 0.1]);
   const entry = browserModels[id];
   assert.deepEqual([entry.batch, entry.ubatch], [512, 512]);
   assert.equal(browserKVCache(id, "auto"), "q8_0");
@@ -1772,9 +1777,9 @@ test("Retired Inkling XL switches to IQ2_S without overwriting its settings", as
   assert.equal(result.profiles[old], undefined);
 });
 
-test("Retired Nanbeige and MiniCPM5 Tarkh profiles switch to MIX without overriding its saved profile", async () => {
+test("Retired Nanbeige and MiniCPM5 profiles switch to MIX Q4_K_M without overriding its saved profile", async () => {
   const { browserModels, migrateBrowserProfiles } = await import("../lib/wllama/minicpm-model.js");
-  for (const old of ["Nanbeige4.3-3B-Q6_K", "MiniCPM5-15B-A2.5B-Tarkh-v2", "MiniCPM5-15B-A2.5B-Tarkh-v2-L"]) {
+  for (const old of ["MiniCPM5-15B-A2.5B-MIX-IQ3_XS", "Nanbeige4.3-3B-Q6_K", "MiniCPM5-15B-A2.5B-Tarkh-v2", "MiniCPM5-15B-A2.5B-Tarkh-v2-L"]) {
     assert.ok(!Object.hasOwn(browserModels, old));
     const config = { provider: "browser", model: old, profile: { miniModel: old, miniSource: "file", miniContextK: 128 } };
     const result = migrateBrowserProfiles(config);

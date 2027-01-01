@@ -1259,8 +1259,8 @@ try {
   assert.ok(await panel.isVisible("#tgSpeed"));
   assert.ok(await panel.isHidden("#gpuEject"));
   const modelLabels = await panel.locator("#gpuModel option").allTextContents();
-  assert.equal(modelLabels.length, 11);
-  assert.ok(modelLabels.every(label => !label.includes("Nanbeige")));
+  assert.equal(modelLabels.length, 10);
+  assert.ok(modelLabels.every(label => !/Nanbeige|IQ3_XS/.test(label)));
   assert.match(modelLabels.at(-3), /^MedGemma 2 E4B UD-Q8_K_XL - /);
   assert.match(modelLabels.at(-2), /^MedGemma 2 E4B UD-Q4_K_XL - /);
   assert.match(modelLabels.at(-1), /^MedGemma 2 26B-A4B AD-Q4_K_M - /);
@@ -1289,7 +1289,7 @@ try {
   }
   await panel.selectOption("#gpuEffort", "high");
   assert.match(await panel.innerText("#gpuReasoningSummary"), /high/);
-  await panel.selectOption("#gpuModel", "MiniCPM5-15B-A2.5B-MIX-IQ3_XS");
+  await panel.selectOption("#gpuModel", "MiniCPM5-15B-A2.5B-MIX-Q4_K_M");
   assert.ok(await panel.isHidden("#gpuEffort"));
   assert.ok(await panel.isVisible("#gpuThink"));
   await panel.waitForFunction(() => document.querySelector("#gpuCache").textContent.length > 0);
@@ -1309,7 +1309,7 @@ try {
   // Only the test panel sees a tiny GGUF fixture and a fake adapter + inference worker.
   await panel.evaluate(async () => {
     const { browserModels } = await import("./lib/wllama/minicpm-model.js");
-    browserModels["MiniCPM5-15B-A2.5B-MIX-IQ3_XS"].size = 4;
+    browserModels["MiniCPM5-15B-A2.5B-MIX-Q4_K_M"].size = 4;
     Object.defineProperty(navigator, "gpu", {
       configurable: true,
       value: { requestAdapter: async () => ({ features: new Set(["shader-f16"]), limits: {} }) },
@@ -1357,7 +1357,7 @@ try {
   assert.equal(await panel.evaluate(async () => {
     const { localFiles } = await import("./lib/wllama/local-cache.js");
     const { browserModels } = await import("./lib/wllama/minicpm-model.js");
-    const id = "MiniCPM5-15B-A2.5B-MIX-IQ3_XS";
+    const id = "MiniCPM5-15B-A2.5B-MIX-Q4_K_M";
     return (await localFiles(id, browserModels[id], false)).file.text();
   }), "GGUF");
   assert.match(await panel.innerText("#status"), /first request/);
@@ -1426,7 +1426,7 @@ try {
   const details = await panel.getAttribute("#tgSpeed", "title");
   assert.match(details, /24 tokens in 2 s/);
   assert.match(details, /NVIDIA lovelace .*WebGPU \+ CPU/);
-  assert.match(details, /MiniCPM5-15B-A2.5B-MIX-IQ3_XS/);
+  assert.match(details, /MiniCPM5-15B-A2.5B-MIX-Q4_K_M/);
   assert.match(details, /Context · 32K/);
   assert.match(details, /KV cache · Q8_0/);
   assert.equal(await panel.innerText("#ppSpeed"), "pp 20.0 t/s");
@@ -1452,7 +1452,7 @@ try {
   await panel.evaluate(async () => {
     const { localFiles } = await import("./lib/wllama/local-cache.js");
     const { browserModels } = await import("./lib/wllama/minicpm-model.js");
-    const id = "MiniCPM5-15B-A2.5B-MIX-IQ3_XS";
+    const id = "MiniCPM5-15B-A2.5B-MIX-Q4_K_M";
     if (!(await localFiles(id, browserModels[id], false)).file) throw Error("Eject deleted the local copy");
   });
   await panel.reload();

@@ -216,7 +216,7 @@ Defaults include 128k context (up to 1M on the 24 GiB profile), 65,536 output to
 
 | Model | Automatic KV format |
 | --- | --- |
-| MiniCPM5 Q4_K_M and IQ3_XS | Q8_0 |
+| MiniCPM5 Q4_K_M | Q8_0 |
 | MedGemma 2 E4B, 26B-A4B | Q8_0 |
 | Gemma 4 E2B and E4B | FP16 |
 | Qwen4-35B-A3B (IQ2-S  ple=Q2-MSE), Qwen4-35B-A3B (IQ2-S  ple=Q1) | Q8_0 / Q4_0 |

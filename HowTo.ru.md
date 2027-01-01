@@ -216,7 +216,7 @@
 
 | Модель | Автоматический формат KV |
 | --- | --- |
-| MiniCPM5 Q4_K_M и IQ3_XS | Q8_0 |
+| MiniCPM5 Q4_K_M | Q8_0 |
 | MedGemma 2 E4B, 26B-A4B | Q8_0 |
 | Gemma 4 E2B и E4B | FP16 |
 | Qwen4-35B-A3B (IQ2-S  ple=Q2-MSE), Qwen4-35B-A3B (IQ2-S  ple=Q1) | Q8_0 / Q4_0 |
