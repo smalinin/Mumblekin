@@ -82,7 +82,7 @@ In the roles section of Settings, choose a role, edit its instructions and save.
 
 The footer shows the last call for WebGPU, local servers and cloud APIs. Hover over **cache** for all steps of the latest request, including compression. Each step reports cached and total input tokens, reuse percentage, new input and output tokens, prompt processing time (pp), generation time (tg) and request duration. Totals cover model calls only, excluding tool execution and approval waits.
 
-Footer speeds are tokens per second. **≈** marks an effective rate based on output tokens and the whole request duration, including network latency and input processing. A dash means unavailable data. 0% means the engine reported no cache hits. During streaming, the panel refreshes on incoming data about every three seconds. Until the server reports output counts or speed, **tg ≈** uses the size of streamed reasoning, answers and tool arguments (about three UTF-8 bytes per token). Server data takes precedence. **pp** and **cache** require server metrics and may appear only at the end.
+**pp** (prompt processing) and **tg** (generation) are in tokens per second. Server measurements take priority. **≈** marks estimates. Streaming **tg** uses the interval between the first and last output fragments, falling back to the full request duration when necessary. Estimated **pp** includes network latency, queue time and any hidden reasoning before the first output. Known cache hits are deducted from the input. **cache** uses only API or engine data. A dash means unavailable data, while 0% means no cache hits. During streaming, incoming data refreshes the display about every three seconds. Until API token counts arrive, estimates use the size of streamed text, reasoning and tool arguments.
 
 ### Tool Router
 
@@ -316,7 +316,7 @@ The camera captures the visible page area. If needed, click the extension icon o
 
 Type `/` at the beginning of a message. The menu filters as you type. Select with the mouse or ↑ and ↓. Tab completes the command, your send shortcut confirms a selection or runs a command with arguments, and Esc closes the menu.
 
-Click the **Reasoning** selector next to the model status to change the level for subsequent requests. The choices depend on the model. Your draft stays in place.
+Click the **Reasoning** selector beside the model name in the active tab row to change the level for subsequent requests. The choices depend on the model. Your draft stays in place.
 
 | Command | Action |
 | --- | --- |

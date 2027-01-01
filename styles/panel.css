@@ -106,8 +106,26 @@ small,
   color: var(--dim);
 }
 #source {
-  padding: 7px 16px;
+  padding: 6px 16px;
   background: var(--panel);
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.tab-source,
+.model-level {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+.model-level {
+  margin-left: auto;
+  gap: 12px;
+}
+#private,
+#reasoningLabel {
+  flex: none;
 }
 #dot {
   background: var(--dim);
@@ -120,7 +138,6 @@ small,
   background: #21bb92;
 }
 #private {
-  margin-left: auto;
   color: var(--accent);
 }
 button,
@@ -364,14 +381,8 @@ textarea {
 .hint {
   padding: 5px 3px 0;
 }
-#statusLine {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 3px 12px;
-  padding: 5px 16px;
-}
 #status {
+  padding: 5px 16px;
   overflow-wrap: anywhere;
 }
 #reasoningLabel {

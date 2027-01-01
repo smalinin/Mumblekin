@@ -2094,3 +2094,47 @@ test("every WebGPU model retains extended contexts and has a finite VRAM estimat
     }
   }
 });
+
+test("API rates skip metadata, hidden reasoning and delayed usage, preferring server measurements", async () => {
+  let now = 0;
+  const { streamMeter } = await import("../lib/ai/stats.js");
+  const meter = streamMeter(0, () => {}, () => now);
+  const finish = data => meter.result(data, now);
+  now = 100;
+  meter.sample({}, { role: "assistant", content: "" });
+  now = 2000;
+  meter.sample({}, { content: "a" });
+  now = 4000;
+  meter.sample({}, { tool_calls: [{ function: { arguments: "123456" } }] });
+  now = 8000;
+  const usage = { prompt_tokens: 1000, prompt_tokens_details: { cached_tokens: 200 },
+    completion_tokens: 111, completion_tokens_details: { reasoning_tokens: 10 } };
+  meter.sample({ usage }, {});
+  const stats = finish({ usage });
+  assert.deepEqual([stats.pp, stats.tg, stats.cache, stats.output], [400, 50, 20, 111]);
+  assert.ok(stats.estimatedPP && stats.streamRate && stats.estimated);
+  const unknown = finish({ usage: { prompt_tokens: 1000, completion_tokens: 101 } });
+  assert.deepEqual([unknown.pp, unknown.cache, unknown.tg], [500, null, 50]);
+  const measured = finish({ usage: { ...usage, prompt_time: 1, completion_time: 1 } });
+  assert.deepEqual([measured.pp, measured.tg, measured.cache], [800, 111, 20]);
+  assert.ok(!measured.estimatedPP && !measured.estimated);
+});
+
+test("Buffered replies fall back to whole-request speed and streamed reasoning counts once", async () => {
+  let now = 0;
+  const { streamMeter } = await import("../lib/ai/stats.js");
+  const meter = streamMeter(0, () => {}, () => now);
+  const finish = data => meter.result(data, now);
+  const usage = { prompt_cache_hit_tokens: 0, prompt_cache_miss_tokens: 200,
+    completion_tokens: 41, completion_tokens_details: { reasoning_tokens: 10 } };
+  now = 1000;
+  meter.sample({}, { reasoning_content: "a" });
+  now = 2000;
+  const one = finish({ usage });
+  assert.equal(one.tg, 20.5);
+  assert.ok(one.estimated && !one.streamRate);
+  now = 3000;
+  meter.sample({}, { content: "abc" });
+  const reply = finish({ usage });
+  assert.deepEqual([reply.pp, reply.tg, reply.cache], [200, 20, 0]);
+});

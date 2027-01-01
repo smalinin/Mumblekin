@@ -288,14 +288,21 @@ function showStats(stats, liveStats = false) {
     Number.isFinite(value) && value > 0
       ? value.toLocaleString(cfg.lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " t/s"
       : "—";
-  $("ppSpeed").textContent = "pp " + speed(display.pp) + (display.previousPP ? "*" : "");
+  $("ppSpeed").textContent = "pp " + (display.estimatedPP ? "≈" : "") + speed(display.pp) + (display.previousPP ? "*" : "");
   $("ppSpeed").title = tr(
     "Prompt processing speed, excluding cached tokens",
     "Скорость обработки новых входных токенов без кешированных",
   );
+  if (display.estimatedPP) $("ppSpeed").title = tr(
+    "Estimated prompt speed includes network and queue time. Unknown cache is not deducted.",
+    "Оценка скорости обработки включает сеть и очередь. Без данных о кеше учитывается весь ввод.",
+  );
   if (display.previousPP) $("ppSpeed").title += "\n" + previous;
   $("tgSpeed").textContent = "tg " + (stats.estimated ? "≈" : "") + speed(stats.tg);
-  $("tgSpeed").title = stats.estimated
+  $("tgSpeed").title = stats.streamRate
+    ? tr("Estimated speed between the first and last output fragments",
+        "Оценка скорости между первым и последним фрагментами ответа")
+    : stats.estimated
     ? tr("Output tokens divided by total request time, including latency and prompt processing",
         "Выходные токены за всё время запроса, включая ожидание и обработку промпта")
     : tr("Generation speed in tokens per second", "Скорость генерации в токенах в секунду");
@@ -346,7 +353,7 @@ function render() {
   status("");
   $("private").hidden = !session.temporary;
   $("model").textContent = cfg.provider === "browser" ? browserModels[cfg.model].label : cfg.model;
-  $("model").title = cfg.base;
+  $("model").title = [$("model").textContent, cfg.base].filter(Boolean).join("\n");
   toolCount();
   $("export").disabled = !session.entries.length;
   if (!session.entries.length) {

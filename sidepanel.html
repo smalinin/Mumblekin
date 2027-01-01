@@ -13,7 +13,6 @@
       <button id="history" data-icon="history" data-label="History|История"></button>
       <div class="identity">
         <strong>Dude Mumblekin</strong>
-        <span id="model"></span>
       </div>
       <button id="tasks" data-icon="clock-3" data-label="Task scheduler|Планировщик задач"></button>
       <button id="new" data-icon="plus" data-label="New chat|Новый чат"></button>
@@ -24,14 +23,17 @@
       <button id="settings" data-icon="settings" data-label="Settings|Настройки"></button>
     </header>
     <div id="source">
-      <span id="dot"></span><span id="host"></span
-      ><span id="private" hidden data-i="Temporary|Временный"></span>
+      <div class="tab-source">
+        <span id="dot"></span><span id="host"></span>
+        <span id="private" hidden data-i="Temporary|Временный"></span>
+      </div>
+      <div class="model-level">
+        <span id="model"></span>
+        <label id="reasoningLabel">Reasoning<select id="reasoningLevel"></select></label>
+      </div>
     </div>
     <main id="chat"></main>
-    <div id="statusLine">
-      <section id="status" role="status" hidden></section>
-      <label id="reasoningLabel">Reasoning<select id="reasoningLevel"></select></label>
-    </div>
+    <section id="status" role="status" hidden></section>
     <div id="modelToast" role="status" hidden></div>
     <progress id="modelProgress" aria-labelledby="status" max="100" hidden></progress>
     <footer>
