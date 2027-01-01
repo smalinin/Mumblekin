@@ -165,7 +165,7 @@ test("Neutrino reasoning levels reach the chat template and migrate old settings
   assert.equal(browserProfile(miniId, { miniEffort: "max" }).miniEffort, undefined);
   for (const level of ["none", "minimal", "low", "medium", "high", "xhigh", "max"]) {
     const p = browserProfile(id, { miniEffort: level, miniThinking: level === "none" });
-    assert.equal(p.miniMaxTokens, level === "none" ? 8192 : 16384);
+    assert.equal(p.miniMaxTokens, level === "none" ? 16384 : 32768);
     const req = miniRequest({ messages: [] }, id, true, p.miniThinking, p.miniEffort);
     assert.deepEqual([req.temperature, req.top_p, req.repeat_penalty], [0.6, 0.95, 1]);
     assert.deepEqual(req.chat_template_kwargs, { enable_thinking: level !== "none", ...(level !== "none" && { preserve_thinking: true }), reasoning_effort: level });
@@ -195,13 +195,13 @@ test("local WebGPU caching requires opt-in per model", () => {
 test("wllama terminal profiles and text tools", () => {
   assert.equal(Object.keys(browserModels).length, 12);
   assert.equal(browserProfile(miniId).miniContextK, 128);
-  assert.equal(browserProfile(miniId).miniMaxTokens, 16384);
-  assert.equal(defaults.max_tokens, 65536);
+  assert.equal(browserProfile(miniId).miniMaxTokens, 32768);
+  assert.equal(defaults.max_tokens, 32768);
   const output = (miniContextK, miniOutputOverride) =>
     browserProfile(miniId, { miniContextK, miniOutputOverride }).miniMaxTokens;
   assert.equal(output(128, 65536), 65536);
-  assert.equal(output(128, 65537), 16384);
-  assert.equal(output(64, 65536), 16384);
+  assert.equal(output(128, 65537), 32768);
+  assert.equal(output(64, 65536), 32768);
   assert.equal(output(64, 32768), 32768);
   for (const id of Object.keys(browserModels)) {
     const request = miniRequest({ messages: [{ role: "user", content: "hi" }], tools, max_tokens: 1234 }, id);
@@ -622,6 +622,14 @@ test("portable settings preserve edits and exclude credentials, grants and runti
     parseSettings(settingsFile({ models: { ...saved.models, base: "https://bad:secret@example.com" } })),
   );
   assert.throws(() => parseSettings(settingsFile({ prompts: [{ id: group, items: [] }] })));
+});
+test("Local output is capped at 256K on import without changing cloud limits", () => {
+  for (const provider of ["local", "OpenAI", "custom"]) {
+    const cfg = { ...defaults, provider, lang: "en", context: 1048576, collection: [] };
+    const file = settingsFile(exportData(cfg, {}, []));
+    file.sections.models.max_tokens = 524288;
+    assert.equal(parseSettings(file).models.max_tokens, provider === "local" ? 262144 : 524288);
+  }
 });
 test("WebGPU profile and remote preset survive settings transfer", () => {
   const profile = browserProfile(miniId, { miniContextK: 32, miniThinking: true });
@@ -1562,6 +1570,8 @@ test("Qwen4 reasoning levels select the template effort and matching sampling mo
   for (const id of qwenVariants) {
     assert.deepEqual(browserModels[id].efforts, ["off", "low", "high", "xhigh"]);
     assert.equal(browserProfile(id).miniEffort, "high");
+    assert.equal(browserProfile(id).miniMaxTokens, 32768);
+    assert.equal(browserProfile(id, { miniThinking: false }).miniMaxTokens, 32768);
     assert.equal(browserProfile(id, { miniThinking: false }).miniEffort, "off");
     for (const level of browserModels[id].efforts) {
       const p = browserProfile(id, { miniEffort: level });
@@ -1598,11 +1608,11 @@ test("Qwen4 GGUF always loads PLE, only adds BF16 for Vision and supports 256k o
   assert.equal(browserProfile(id, {miniContextK:512}).miniContextK, 128);
   const defaults = browserProfile(id);
   assert.equal(defaults.miniBudget, 8192);
-  assert.equal(defaults.miniMaxTokens, 65536);
+  assert.equal(defaults.miniMaxTokens, 32768);
   const previous = { miniContextK: 64, miniBudget: 0, miniOutputOverride: 0, miniMaxTokens: 16384 };
   assert.deepEqual(browserProfile(id, previous), defaults);
   const small = browserProfile(id, { ...defaults, miniContextK: 64, miniBudget: 0 });
-  assert.equal(small.miniMaxTokens, 16384);
+  assert.equal(small.miniMaxTokens, 32768);
   assert.deepEqual(browserProfile(id, small), small);
   const manual = browserProfile(id, { ...previous, miniOutputOverride: 4096, miniBudget: 1024 });
   assert.equal(manual.miniMaxTokens, 4096);

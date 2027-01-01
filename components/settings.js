@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+import { capLocalOutput, serverOutputMax } from "../lib/ai/compact.js";
 import { samplingEditor } from "../lib/ai/sampling.js";
 import { sampling, browserModels } from "../lib/wllama/minicpm-model.js";
 import { migrateBrowserProfiles } from "../lib/wllama/minicpm-model.js";
@@ -76,6 +77,8 @@ export async function readSettings() {
     lang: navigator.language.startsWith("ru") ? "ru" : "en",
     ...migrateBrowserProfiles(config),
   };
+  capLocalOutput(settings);
+  capLocalOutput(settings.remote);
   if (config && !Object.hasOwn(config, "jsNetwork") && !settings.enabled.includes("run_javascript"))
     settings.enabled = [...settings.enabled, "run_javascript"];
   if (config && !config.helpToolsVersion && settings.enabled.length)
@@ -263,6 +266,11 @@ export function settings(cfg, onSave) {
       $("error").textContent = e.message;
     }
   };
+  function updateOutputMax() {
+    fields.max_tokens.max = serverOutputMax(fields.provider.value);
+  }
+  const serverOutput = provider => provider === "local" ? defaults.max_tokens : 65536;
+  let lastServer = cfg.provider === "browser" ? cfg.remote?.provider || "local" : cfg.provider;
   fields.provider.onchange = () => {
     gpu.toggle();
     if (fields.provider.value === "browser") return clear();
@@ -276,11 +284,17 @@ export function settings(cfg, onSave) {
       for (const field of ["context", "max_tokens", "reasoning"]) fields[field].value = prev[field];
       fields.stream.checked = prev.stream;
     }
+    const previous = cfg.provider === "browser" ? cfg.remote?.provider || "local" : lastServer;
+    if (+fields.max_tokens.value === serverOutput(previous))
+      fields.max_tokens.value = serverOutput(fields.provider.value);
+    lastServer = fields.provider.value;
+    updateOutputMax();
     restoreKey();
     showVision();
   };
   fields.base.oninput = () => {
     if (fields.provider.value !== "local") fields.provider.value = "custom";
+    updateOutputMax();
     restoreKey();
     showVision();
   };
@@ -334,6 +348,7 @@ export function settings(cfg, onSave) {
     for (const box of pageBoxes) box.checked = !!cfg.pageTools?.includes(box.value);
     extra.open();
     gpu.open();
+    updateOutputMax();
     sampler.open(cfg.samplingProfiles);
     restoreKey();
     modes = { ...cfg.imageModes };

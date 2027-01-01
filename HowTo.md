@@ -172,7 +172,7 @@ All WebGPU models offer 160K, 192K, 224K and 256K. Reduce the context if your mo
 
 1. Choose **Settings → Connection → Browser WebGPU · wllama**. This mode needs no model server, API key or CORS setup. Click **Check WebGPU**. A hardware adapter with `shader-f16` support is required. Check `chrome://gpu` for diagnostics.
 2. Select a model and source. For **Hugging Face**, allow the download hosts on the first save. The extension downloads weights into its own browser profile storage, separate from the copilot cache. The browser may evict them when storage runs low. For a **local file**, choose the matching GGUF file. The extension checks its exact size and signature. Where supported, **Local file** remembers read-only links to the model, PLE and Vision files by default. After restart the browser may ask for permission again. Use **Forget file links** to remove the links for this model. If the file moved or the browser lacks this feature, select the files again or use the optional cache. **Save model in browser cache** is off by default. Enable it for a local file to reuse it after restart. A copy of the model and selected Vision and PLE files takes additional disk space. Turning the option off keeps the copy. To remove it, select **Local file** and click **Delete cached model**. Saved links can also restore files after cache eviction.
-3. Check the VRAM estimate for your context length and KV cache. The extension cannot measure available memory. Try 8K or 16K to reduce usage. Thinking and output limits are saved per model. Leave the output field blank for Auto. All WebGPU models default to 128K context. MiniCPM5 defaults to Thinking on and 16,384 output tokens.
+3. Check the VRAM estimate for your context length and KV cache. The extension cannot measure available memory. Try 8K or 16K to reduce usage. Thinking and output limits are saved per model. Leave the output field blank for Auto. All WebGPU models default to 128K context. At 64K context or above, Qwen4 and all models with Thinking enabled default to 32,768 output tokens. Other models with Thinking off default to 16,384. A 32K window uses 16,384 tokens.
 4. Click **Save and load**. A progress indicator above the composer shows percentages and file sizes. The extension loads the model into GPU memory and warms it up. Wait for **Model ready**. **Save only** defers loading until the first request. The answer appears when generation finishes. The red square stops the worker and releases it. After a response, click **Unload** or close the panel to release VRAM. Clearing the disk cache is a separate action.
 
 **Reasoning budget** appears when WebGPU Thinking is on. Auto (default) leaves the output limit shared between reasoning and the answer. Choose 4K, 8K, 16K, 32K, 48K or Custom (1–65,535 tokens) per model. With an explicit budget, the app reserves 25% of Max output, up to 1,024 tokens, for closing the reasoning block and answering. The displayed budget reflects this cap. For example, try 8K with 16K Max output. Enforcement depends on the model template. If generation stops at the output limit, reduce the budget or increase Max output.
@@ -208,7 +208,7 @@ PLE stays in system RAM. Built-in MTP proposes up to two tokens per step. The VR
 
 Choose the Qwen4 level under **Reasoning** or use `/reasoning high`. Use `high` for everyday tasks (default), `xhigh` for complex tasks and `low` for faster replies. Use `/reasoning off` to disable thinking.
 
-Defaults include 128k context (up to 1M on the 24 GiB profile), 65,536 output tokens, an 8,192-token reasoning budget and Q8_0 KV cache. Full mode keeps reasoning and text tool calls with results in memory for the current chat as context permits. Changing system instructions or the tool list may require recomputation. Unloading the model clears the KV cache.
+Defaults include 128k context (up to 1M on the 24 GiB profile), 32,768 output tokens, an 8,192-token reasoning budget and Q8_0 KV cache. Full mode keeps reasoning and text tool calls with results in memory for the current chat as context permits. Changing system instructions or the tool list may require recomputation. Unloading the model clears the KV cache.
 
 **Reuse reasoning** is saved per WebGPU model. It requires Thinking and a compatible model template.
 
@@ -509,7 +509,7 @@ Enter `{"n":4}` as test arguments. Expect `{"square":16}`. Use `{}` for a functi
 
 ## Assistant settings
 
-**Max output** defaults to 65,536 tokens for a new local server profile. The limit must be smaller than the context. WebGPU uses automatic limits unless you set a value per model. Select a 128K context to allow 65,536 output tokens in WebGPU.
+**Max output** defaults to 32,768 tokens for a new local server profile. The local maximum is 262,144 tokens (256K). The limit must be smaller than the context. WebGPU uses automatic limits unless you set a value per model. Select a 128K context to allow 65,536 output tokens in WebGPU.
 
 **Prompt collection.** Groups appear in empty chats. The first line labels the button. Clicking it inserts the whole prompt into the composer. Hide, rename or reset built-in groups and edit or disable individual examples. You can delete your own groups and prompts. Resetting built-ins preserves custom entries. Click **Save** to apply changes.
 
