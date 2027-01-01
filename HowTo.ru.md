@@ -187,9 +187,11 @@
 
 **[Qwen4-35B-A3B GSQ-RCO IQ2_S](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF)** доступна в двух вариантах. [Q2-MSE](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF/tree/main/Q2-MSE) занимает 19,15 ГБ на диске и использует 5,36 ГиБ ОЗУ для PLE. Для [Q1](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF/tree/main/Q1_0) нужно 16,27 ГБ на диске и 2,68 ГиБ ОЗУ для PLE.
 
-При выборе Hugging Face файлы загружаются автоматически. Для локальной загрузки укажите две части GGUF из одной папки. В первом поле выберите файл с окончанием `00001-of-00002.gguf`, во втором — `00002-of-00002.gguf`. Для Vision дополнительно выберите [mmproj-Qwen4-35B-A3B-BF16.gguf](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF/blob/main/mmproj-Qwen4-35B-A3B-BF16.gguf). Файлы Tarkh несовместимы с этими профилями.
+**Qwen4-35B-A3B UD** доступна в вариантах [IQ1_S](https://huggingface.co/smalinin/Qwen4-35B-A3B-mobile-GGUF/tree/main/IQ1_S) (13,25 ГБ) и [IQ2_XXS](https://huggingface.co/smalinin/Qwen4-35B-A3B-mobile-GGUF/tree/main/IQ2_XXS) (15,28 ГБ). По умолчанию рассуждения включены на уровне High, история рассуждений сохраняется в режиме Full. Для Vision используйте [mmproj-BF16.gguf](https://huggingface.co/smalinin/Qwen4-35B-A3B-mobile-GGUF/blob/main/mmproj-BF16.gguf) из репозитория UD.
 
-В разделе **Память и контекст → Профиль VRAM** выберите объём видеопамяти, доступный для Qwen4. По умолчанию выбран **Стандарт · 16 ГиБ** с контекстом 128K. Этот профиль подходит для 64–256K. Ранее сохранённые настройки сохраняют приоритет. В режиме Auto для обеих моделей действуют профили wllama.
+При выборе Hugging Face файлы загружаются автоматически. Для локальной загрузки укажите две части GGUF из одной папки. В первом поле выберите файл с окончанием `00001-of-00002.gguf`, во втором — `00002-of-00002.gguf`. Для Vision с GSQ-RCO дополнительно выберите [mmproj-Qwen4-35B-A3B-BF16.gguf](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF/blob/main/mmproj-Qwen4-35B-A3B-BF16.gguf). Файлы Tarkh несовместимы с этими профилями.
+
+В разделе **Память и контекст → Профиль VRAM** выберите объём видеопамяти, доступный для Qwen4. По умолчанию выбран **Стандарт · 16 ГиБ** с контекстом 128K. Этот профиль подходит для 64–256K. Ранее сохранённые настройки сохраняют приоритет. В режиме Auto для всех четырёх вариантов действуют профили wllama.
 
 Для 160K, 192K и 224K Qwen4 использует параметры профиля 256K с выбранным размером контекста.
 
@@ -219,7 +221,7 @@
 | MiniCPM5 Q4_K_M | Q8_0 |
 | MedGemma 2 E4B, 26B-A4B | Q8_0 |
 | Gemma 4 E2B и E4B | FP16 |
-| Qwen4-35B-A3B (IQ2-S  ple=Q2-MSE), Qwen4-35B-A3B (IQ2-S  ple=Q1) | Q8_0 / Q4_0 |
+| Qwen4-35B-A3B (IQ2-S  ple=Q2-MSE), Qwen4-35B-A3B (IQ2-S  ple=Q1), UD-IQ1_S, UD-IQ2_XXS | Q8_0 / Q4_0 |
 | Inkling 2 Mini IQ2_S, Neutrino 2 | Q8_0 |
 
 **Потоковый ответ WebGPU** в настройках модели по умолчанию обновляет чат каждые 3 секунды. Можно выбрать интервал 1 или 5 секунд или выключить поток. Последняя порция текста появляется сразу после завершения генерации. Интервал сохраняется отдельно для каждой модели. Чтобы сравнить скорость, повторите один запрос в новых чатах с одинаковым контекстом и режимом Thinking.

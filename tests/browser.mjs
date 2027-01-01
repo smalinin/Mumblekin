@@ -1263,7 +1263,7 @@ try {
   assert.ok(await panel.isVisible("#tgSpeed"));
   assert.ok(await panel.isHidden("#gpuEject"));
   const modelLabels = await panel.locator("#gpuModel option").allTextContents();
-  assert.equal(modelLabels.length, 10);
+  assert.equal(modelLabels.length, 12);
   assert.ok(modelLabels.every(label => !/Nanbeige|IQ3_XS/.test(label)));
   assert.match(modelLabels.at(-3), /^MedGemma 2 E4B UD-Q8_K_XL - /);
   assert.match(modelLabels.at(-2), /^MedGemma 2 E4B UD-Q4_K_XL - /);

@@ -187,9 +187,11 @@ E4B is available in UD-Q8_K_XL and UD-Q4_K_XL. All MedGemma 2 variants appear at
 
 **[Qwen4-35B-A3B GSQ-RCO IQ2_S](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF)** comes in two variants. [Q2-MSE](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF/tree/main/Q2-MSE) uses 19.15 GB of disk space and 5.36 GiB of RAM for PLE. [Q1](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF/tree/main/Q1_0) uses 16.27 GB of disk space and 2.68 GiB of RAM for PLE.
 
-Hugging Face downloads the files automatically. For local loading, select both GGUF shards from the same folder. Choose the file ending in `00001-of-00002.gguf` in the first field and `00002-of-00002.gguf` in the second. For Vision also select [mmproj-Qwen4-35B-A3B-BF16.gguf](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF/blob/main/mmproj-Qwen4-35B-A3B-BF16.gguf). Tarkh files are incompatible with these profiles.
+**Qwen4-35B-A3B UD** comes in [IQ1_S](https://huggingface.co/smalinin/Qwen4-35B-A3B-mobile-GGUF/tree/main/IQ1_S) (13.25 GB) and [IQ2_XXS](https://huggingface.co/smalinin/Qwen4-35B-A3B-mobile-GGUF/tree/main/IQ2_XXS) (15.28 GB). Both default to High reasoning and Full reasoning history. For Vision use [mmproj-BF16.gguf](https://huggingface.co/smalinin/Qwen4-35B-A3B-mobile-GGUF/blob/main/mmproj-BF16.gguf) from the UD repository.
 
-Under **Memory and context → VRAM profile** choose the memory available to Qwen4. The default is **Standard · 16 GiB** with a 128K context. This profile suits 64–256K. Saved profiles take precedence. Auto uses the wllama profiles for both variants.
+Hugging Face downloads the files automatically. For local loading, select both GGUF shards from the same folder. Choose the file ending in `00001-of-00002.gguf` in the first field and `00002-of-00002.gguf` in the second. For GSQ-RCO Vision also select [mmproj-Qwen4-35B-A3B-BF16.gguf](https://huggingface.co/smalinin/Qwen4-35B-A3B-GSQ-RCO-mobile-GGUF/blob/main/mmproj-Qwen4-35B-A3B-BF16.gguf). Tarkh files are incompatible with these profiles.
+
+Under **Memory and context → VRAM profile** choose the memory available to Qwen4. The default is **Standard · 16 GiB** with a 128K context. This profile suits 64–256K. Saved profiles take precedence. Auto uses the wllama profiles for all four variants.
 
 For 160K, 192K and 224K, Qwen4 uses the 256K allocation profile with the selected context length.
 
@@ -219,7 +221,7 @@ Defaults include 128k context (up to 1M on the 24 GiB profile), 65,536 output to
 | MiniCPM5 Q4_K_M | Q8_0 |
 | MedGemma 2 E4B, 26B-A4B | Q8_0 |
 | Gemma 4 E2B and E4B | FP16 |
-| Qwen4-35B-A3B (IQ2-S  ple=Q2-MSE), Qwen4-35B-A3B (IQ2-S  ple=Q1) | Q8_0 / Q4_0 |
+| Qwen4-35B-A3B (IQ2-S  ple=Q2-MSE), Qwen4-35B-A3B (IQ2-S  ple=Q1), UD-IQ1_S, UD-IQ2_XXS | Q8_0 / Q4_0 |
 | Inkling 2 Mini IQ2_S, Neutrino 2 | Q8_0 |
 
 **WebGPU streaming** in model settings updates the chat every 3 seconds by default. Choose 1 or 5 seconds or turn streaming off. The last batch appears as soon as generation ends. Each model retains its own interval. To compare speeds, repeat the same prompt in new chats with identical context size and Thinking settings.
